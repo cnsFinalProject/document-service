@@ -1,13 +1,18 @@
 package com.br.document.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.services.s3.S3Client;
 
 class StorageConfigTest {
@@ -42,5 +47,16 @@ class StorageConfigTest {
                     assertThat(client.endpointOverride()).contains(URI.create("http://localhost:9000"));
                     assertThat(client.credentialsProvider()).isInstanceOf(StaticCredentialsProvider.class);
                 });
+    }
+
+    @Test
+    @Timeout(10)
+    void S3가_연결만_받고_답하지_않으면_시간_초과로_끊는다() throws IOException {
+        try (ServerSocket silent = new ServerSocket(0)) {
+            contextRunner.withPropertyValues("spring.profiles.active=local",
+                            "br.storage.endpoint=http://localhost:" + silent.getLocalPort())
+                    .run(context -> assertThatThrownBy(() -> context.getBean(S3Client.class).listBuckets())
+                            .isInstanceOf(ApiCallTimeoutException.class));
+        }
     }
 }

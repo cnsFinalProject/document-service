@@ -12,6 +12,8 @@ document-service는 바로바로의 서비스별 독립 저장소다. 이 서비
 
 봉인·타임스탬프·객체 버전과 공개 검증은 최신 시스템 설계 초안의 후속 항목이다. 발급·검증 API의 범위는 명세에서 확정한다.
 
+S3처럼 AWS SDK로 부르는 외부 시스템 코드도 `client`에 둔다.
+
 자세한 범위와 연동은 [프로젝트 기준](docs/project-context.md)과 [서비스 경계](docs/architecture/overview.md)에 있다.
 
 <!-- 공통 규칙 시작: cnsFinalProject/common 저장소 docs/개발_공통_규칙.md의 복사본이다. 여기서 고치지 않는다 -->

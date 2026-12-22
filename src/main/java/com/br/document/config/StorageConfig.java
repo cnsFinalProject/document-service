@@ -1,5 +1,6 @@
 package com.br.document.config;
 
+import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,9 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 @EnableConfigurationProperties(StorageProperties.class)
 public class StorageConfig {
 
+    // SDK 재시도까지 합친 시간. 차용증 PDF를 5초 안에서 다시 만들어 볼 수 있게(INT-DOC-05) 짧게 둔다
+    private static final Duration CALL_TIMEOUT = Duration.ofSeconds(2);
+
     @Bean
     S3Client s3Client(StorageProperties properties) {
         return S3Client.builder()
@@ -24,6 +28,7 @@ public class StorageConfig {
                 .endpointOverride(properties.endpoint())
                 .forcePathStyle(usesPathStyle(properties))
                 .credentialsProvider(credentials(properties))
+                .overrideConfiguration(override -> override.apiCallTimeout(CALL_TIMEOUT))
                 .build();
     }
 
