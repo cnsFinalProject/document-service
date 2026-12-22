@@ -3,13 +3,17 @@ package com.br.document.client;
 import com.br.document.config.StorageProperties;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.util.Assert;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 /** 문서 파일을 S3에 보관한다. DB 트랜잭션 밖에서 부른다. */
 @Component
@@ -17,6 +21,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 public class DocumentStorage {
 
     private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
     private final StorageProperties properties;
 
     /**
@@ -33,6 +38,23 @@ public class DocumentStorage {
                         .checksumSHA256(Base64.getEncoder().encodeToString(sha256)),
                 RequestBody.fromBytes(bytes));
         return new StoredFile(key, response.versionId(), HexFormat.of().formatHex(sha256));
+    }
+
+    /**
+     * 정해진 시간(br.storage.presign-ttl) 동안만 열리는 주소를 만든다. S3를 부르지 않고 서명만 계산한다.
+     * 주소를 가진 사람은 누구나 받을 수 있으므로, 당사자인지 확인한 뒤에 부른다.
+     */
+    public PresignedUrl presign(String key, String versionId) {
+        // 비어 있으면 S3가 오류 없이 최신 버전을 열어 준다
+        Assert.hasText(versionId, "versionId가 비어 있다");
+        PresignedGetObjectRequest presigned = s3Presigner.presignGetObject(request -> request
+                .signatureDuration(properties.presignTtl())
+                .getObjectRequest(get -> get
+                        .bucket(properties.bucket())
+                        .key(key)
+                        .versionId(versionId)));
+        // S3는 초 단위로 만료시킨다. 소수점을 남기면 실제보다 최대 1초 늦은 시각을 알려 주게 된다
+        return new PresignedUrl(presigned.url().toString(), presigned.expiration().truncatedTo(ChronoUnit.SECONDS));
     }
 
     private static byte[] sha256(byte[] bytes) {

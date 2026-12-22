@@ -1,16 +1,29 @@
 package com.br.document.client;
 
+import static java.time.temporal.ChronoUnit.MINUTES;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.br.document.SiloConfiguration;
 import com.br.document.config.StorageConfig;
 import com.br.document.config.StorageProperties;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.web.util.UriComponentsBuilder;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
@@ -22,6 +35,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 class DocumentStorageTest {
 
     private static final String PDF = "application/pdf";
+    private static final DateTimeFormatter AMZ_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssX");
 
     @Autowired
     private DocumentStorage documentStorage;
@@ -56,6 +70,42 @@ class DocumentStorageTest {
         assertThat(second.versionId()).isNotEqualTo(first.versionId());
         assertThat(get(first).asByteArray()).isEqualTo(bytes("first"));
         assertThat(get(second).asByteArray()).isEqualTo(bytes("second"));
+    }
+
+    @Test
+    void 주소로_받은_파일은_새_버전이_올라와도_그때_저장한_파일이다() throws Exception {
+        String key = "contracts/1/original/TEST-3.pdf";
+        StoredFile stored = documentStorage.put(key, bytes("abc"), PDF);
+        documentStorage.put(key, bytes("newer"), PDF);
+
+        PresignedUrl presigned = documentStorage.presign(stored.key(), stored.versionId());
+
+        // 앱처럼 S3 자격 증명 없이 주소만으로 받는다
+        try (HttpClient app = HttpClient.newHttpClient()) {
+            HttpResponse<byte[]> response = app.send(
+                    HttpRequest.newBuilder(URI.create(presigned.url())).build(), BodyHandlers.ofByteArray());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).isEqualTo(bytes("abc"));
+        }
+    }
+
+    @Test
+    void 만료_시각은_주소에_적힌_서명_시각의_5분_뒤다() {
+        PresignedUrl presigned = documentStorage.presign("contracts/1/original/TEST-4.pdf", "any-version");
+
+        String signedAt = UriComponentsBuilder.fromUriString(presigned.url()).build()
+                .getQueryParams().getFirst("X-Amz-Date");
+        assertThat(presigned.url()).contains("X-Amz-Expires=300");
+        assertThat(presigned.expiresAt())
+                .isEqualTo(AMZ_DATE.parse(signedAt, Instant::from).plus(5, MINUTES));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void 버전_ID가_비어_있으면_주소를_만들지_않는다(String versionId) {
+        assertThatThrownBy(() -> documentStorage.presign("contracts/1/original/TEST-5.pdf", versionId))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private ResponseBytes<GetObjectResponse> get(StoredFile stored) {
