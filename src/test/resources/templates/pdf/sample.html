@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>시험용 양식</title>
+    <style>
+        @page { size: A4; margin: 20mm; }
+        body { font-family: NanumMyeongjo; font-size: 11pt; line-height: 1.7; }
+        table { width: 100%; border-collapse: collapse; }
+        td { border: 0.5pt solid #000; padding: 1.5mm; }
+    </style>
+</head>
+<body>
+<h1>차용증</h1>
+<p>빌린 사람 <span th:text="${borrowerName}"></span></p>
+<p>금 삼십만 원정 (₩300,000)</p>
+<table>
+    <tr th:each="date, row : ${repayDates}">
+        <td th:text="${row.count + '회차'}"></td>
+        <td th:text="${date}"></td>
+    </tr>
+</table>
+</body>
+</html>
