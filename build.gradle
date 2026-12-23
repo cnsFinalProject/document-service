@@ -20,12 +20,14 @@ repositories {
 
 ext {
 	set('springCloudVersion', '2026.0.0') // Spring Boot 4.2.x 와 짝
-	set('commonVersion', 'v0.3.0')        // cnsFinalProject/common 태그
+	set('commonVersion', 'v0.5.0')        // cnsFinalProject/common 태그
+	set('awsSdkVersion', '2.60.4')
 }
 
 dependencyManagement {
 	imports {
 		mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+		mavenBom "software.amazon.awssdk:bom:${awsSdkVersion}"
 	}
 }
 
@@ -45,6 +47,12 @@ dependencies {
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
 	implementation 'net.javacrumbs.shedlock:shedlock-spring:7.12.0'
 	implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0'
+
+	// 차용증 PDF 만들기(HTML 양식 → PDF)와 S3 보관
+	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+	implementation 'io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.2.6'
+	implementation 'software.amazon.awssdk:s3'
+
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -56,6 +64,7 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
 	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 	testImplementation 'org.testcontainers:testcontainers-mariadb'
+	testImplementation 'org.testcontainers:testcontainers-minio'
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testAnnotationProcessor 'org.projectlombok:lombok'

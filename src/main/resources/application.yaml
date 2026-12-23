@@ -13,3 +13,11 @@ spring:
       auto-offset-reset: earliest
   jpa:
     open-in-view: false
+br:
+  # 차용증 PDF를 넣는 S3
+  storage:
+    # 버킷 이름은 Terraform이 계정마다 다르게 만들어서 환경 변수로 받는다. 빠지면 빈 값이 되어 StorageProperties 검증이 시작을 막는다
+    bucket: ${STORAGE_BUCKET:}
+    region: ap-northeast-2
+    # presigned 주소가 열려 있는 시간. API 명세의 urlExpiresAt 기준
+    presign-ttl: 5m

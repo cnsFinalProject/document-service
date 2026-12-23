@@ -13,6 +13,13 @@ spring:
     # 표를 만들고 고치는 건 Flyway 전용 계정만 한다. 서비스 계정(document_app)은 데이터만 읽고 쓴다
     user: document_mig
     password: ${LOCAL_DB_PASSWORD:local}
+br:
+  storage:
+    # 로컬에 띄운 Silo(S3 호환). 계정은 Silo 기본값이고 로컬에서만 쓴다
+    endpoint: http://localhost:9000
+    bucket: contracts
+    access-key: minioadmin
+    secret-key: minioadmin
 server:
   # gateway local 프로필의 DOCUMENT_URL 주소와 같은 포트. 배포는 기본값 8080을 쓴다
   port: 8086
