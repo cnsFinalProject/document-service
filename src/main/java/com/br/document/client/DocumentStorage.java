@@ -26,7 +26,7 @@ public class DocumentStorage {
 
     /**
      * 파일을 넣고 위치와 지문을 돌려준다. 같은 키에 다시 넣으면 덮어쓰지 않고 새 버전이 쌓인다.
-     * 버킷의 버전 관리가 켜져 있어야 한다. 꺼져 있으면 옛 파일을 덮어쓰고 versionId가 null이라 문서 행을 READY로 저장할 수 없다.
+     * 버킷의 버전 관리가 켜져 있어야 한다. 꺼져 있으면 옛 파일을 덮어쓴 뒤에 예외가 난다.
      * 지문을 체크섬으로 함께 보내서, 전송 중에 바뀐 파일은 S3가 거절한다.
      */
     public StoredFile put(String key, byte[] bytes, String contentType) {
@@ -37,6 +37,7 @@ public class DocumentStorage {
                         .contentType(contentType)
                         .checksumSHA256(Base64.getEncoder().encodeToString(sha256)),
                 RequestBody.fromBytes(bytes));
+        Assert.state(response.versionId() != null, "버킷의 버전 관리가 꺼져 있다");
         return new StoredFile(key, response.versionId(), HexFormat.of().formatHex(sha256));
     }
 
