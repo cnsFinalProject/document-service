@@ -7,6 +7,9 @@ spring:
       connection-init-sql: SET time_zone = '+00:00'
   jpa:
     open-in-view: false
+    hibernate:
+      # 엔티티와 Flyway가 만든 테이블이 어긋나면 시작할 때 막는다. 테이블을 만들고 고치는 건 Flyway만 한다
+      ddl-auto: validate
 br:
   # 차용증 PDF를 넣는 S3
   storage:
