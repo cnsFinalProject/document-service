@@ -25,14 +25,23 @@ public class DocumentStorage {
     private final StorageProperties properties;
 
     /**
-     * 파일을 넣고 위치와 지문을 돌려준다. 같은 키에 다시 넣으면 덮어쓰지 않고 새 버전이 쌓인다.
+     * 차용증 버킷에 파일을 넣고 위치와 지문을 돌려준다. 같은 키에 다시 넣으면 덮어쓰지 않고 새 버전이 쌓인다.
      * 버킷의 버전 관리가 켜져 있어야 한다. 꺼져 있으면 옛 파일을 덮어쓰고 versionId가 null이라 문서 행을 READY로 저장할 수 없다.
      * 지문을 체크섬으로 함께 보내서, 전송 중에 바뀐 파일은 S3가 거절한다.
      */
     public StoredFile put(String key, byte[] bytes, String contentType) {
+        return put(properties.bucket(), key, bytes, contentType);
+    }
+
+    /** 서명 그림을 잠그지 않는 버킷에 넣는다. 다시 서명해 같은 키에 넣으면 새 버전이 쌓이고, 가장 나중 것을 쓴다. */
+    public StoredFile putSignatureImage(String key, byte[] png) {
+        return put(properties.signatureBucket(), key, png, "image/png");
+    }
+
+    private StoredFile put(String bucket, String key, byte[] bytes, String contentType) {
         byte[] sha256 = sha256(bytes);
         PutObjectResponse response = s3Client.putObject(request -> request
-                        .bucket(properties.bucket())
+                        .bucket(bucket)
                         .key(key)
                         .contentType(contentType)
                         .checksumSHA256(Base64.getEncoder().encodeToString(sha256)),

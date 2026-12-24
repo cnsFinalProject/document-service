@@ -1,6 +1,7 @@
 package com.br.document;
 
 import com.br.document.config.StorageProperties;
+import java.util.List;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +27,7 @@ public class SiloConfiguration {
         return registry -> {
             registry.add("br.storage.endpoint", silo::getS3URL);
             registry.add("br.storage.bucket", () -> "contracts");
+            registry.add("br.storage.signature-bucket", () -> "signatures");
             registry.add("br.storage.access-key", silo::getUserName);
             registry.add("br.storage.secret-key", silo::getPassword);
         };
@@ -33,11 +35,11 @@ public class SiloConfiguration {
 
     // 운영 버킷처럼 버전 관리를 켠다
     @Bean
-    ApplicationRunner createBucket(S3Client s3Client, StorageProperties properties) {
-        return args -> {
-            s3Client.createBucket(request -> request.bucket(properties.bucket()));
-            s3Client.putBucketVersioning(request -> request.bucket(properties.bucket())
+    ApplicationRunner createBuckets(S3Client s3Client, StorageProperties properties) {
+        return args -> List.of(properties.bucket(), properties.signatureBucket()).forEach(bucket -> {
+            s3Client.createBucket(request -> request.bucket(bucket));
+            s3Client.putBucketVersioning(request -> request.bucket(bucket)
                     .versioningConfiguration(versioning -> versioning.status(BucketVersioningStatus.ENABLED)));
-        };
+        });
     }
 }

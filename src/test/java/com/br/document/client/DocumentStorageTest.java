@@ -28,6 +28,7 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /** DB 없이 S3 연결만 띄워 Silo에 넣고 받는다 */
 @SpringBootTest(classes = {StorageConfig.class, DocumentStorage.class}, webEnvironment = WebEnvironment.NONE)
@@ -106,6 +107,22 @@ class DocumentStorageTest {
     void 버전_ID가_비어_있으면_주소를_만들지_않는다(String versionId) {
         assertThatThrownBy(() -> documentStorage.presign("contracts/1/original/TEST-5.pdf", versionId))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 서명_그림은_서명_버킷에_넣고_다시_서명하면_나중_그림이_나온다() {
+        String key = "contracts/1/v1/11.png";
+        documentStorage.putSignatureImage(key, bytes("first"));
+
+        StoredFile again = documentStorage.putSignatureImage(key, bytes("second"));
+
+        ResponseBytes<GetObjectResponse> latest = s3Client.getObjectAsBytes(request -> request
+                .bucket(properties.signatureBucket()).key(key));
+        assertThat(latest.asByteArray()).isEqualTo(bytes("second"));
+        assertThat(latest.response().versionId()).isEqualTo(again.versionId());
+        assertThat(latest.response().contentType()).isEqualTo("image/png");
+        // 차용증 버킷에는 들어가지 않는다
+        assertThatThrownBy(() -> get(again)).isInstanceOf(S3Exception.class);
     }
 
     private ResponseBytes<GetObjectResponse> get(StoredFile stored) {

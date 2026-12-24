@@ -17,9 +17,12 @@ import com.br.document.dto.OriginalDocumentRequest.Parties;
 import com.br.document.dto.OriginalDocumentRequest.Party;
 import com.br.document.dto.OriginalDocumentRequest.Terms;
 import com.br.document.dto.OriginalDocumentResponse;
+import com.br.document.dto.SignatureImageRequest;
+import com.br.document.dto.SignatureImageResponse;
 import com.br.document.entity.DocumentKind;
 import com.br.document.service.OriginalDocumentService;
 import com.br.document.service.OriginalDocumentService.Result;
+import com.br.document.service.SignatureImageService;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -61,8 +64,9 @@ class DocumentInternalControllerTest {
             new OriginalDocumentResponse(5L, "L-20261119-0042", 1, "a".repeat(64));
 
     private final OriginalDocumentService service = mock(OriginalDocumentService.class);
+    private final SignatureImageService signatureImageService = mock(SignatureImageService.class);
     private final MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(new DocumentInternalController(service))
+            .standaloneSetup(new DocumentInternalController(service, signatureImageService))
             .addMappedInterceptors(new String[] {"/internal/**"}, new ServiceTokenInterceptor(TOKEN))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
@@ -133,7 +137,35 @@ class DocumentInternalControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    void 서명_그림을_저장하면_201과_넣은_자리를_준다() throws Exception {
+        when(signatureImageService.save(new SignatureImageRequest(42L, 1, 12L, "aGVsbG8=")))
+                .thenReturn(new SignatureImageResponse("contracts/42/v1/12.png", "v-1"));
+
+        mockMvc.perform(saveSignature("""
+                        { "contractId": 42, "version": 1, "userId": 12, "image": "aGVsbG8=" }"""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.key").value("contracts/42/v1/12.png"))
+                .andExpect(jsonPath("$.versionId").value("v-1"));
+    }
+
+    @Test
+    void 서명_그림_요청에_빠진_값이_있으면_400이고_저장하지_않는다() throws Exception {
+        mockMvc.perform(saveSignature("""
+                        { "version": 0, "image": " " }"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[*].field",
+                        containsInAnyOrder("contractId", "version", "userId", "image")));
+        verifyNoInteractions(signatureImageService);
+    }
+
     private static MockHttpServletRequestBuilder create(String body) {
         return post("/internal/documents").contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static MockHttpServletRequestBuilder saveSignature(String body) {
+        return post("/internal/signature-images").contentType(MediaType.APPLICATION_JSON).content(body)
+                .header(ServiceTokenInterceptor.HEADER, TOKEN);
     }
 }

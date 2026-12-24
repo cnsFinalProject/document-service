@@ -13,6 +13,7 @@ br:
     # 로컬에 띄운 Silo(S3 호환). 계정은 Silo 기본값이고 로컬에서만 쓴다
     endpoint: http://localhost:9000
     bucket: contracts
+    signature-bucket: signatures
     access-key: minioadmin
     secret-key: minioadmin
 server:
