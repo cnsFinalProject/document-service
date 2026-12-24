@@ -1,5 +1,6 @@
 package com.br.document.service;
 
+import com.openhtmltopdf.extend.FSTextBreaker;
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FontStyle;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import java.io.ByteArrayOutputStream;
@@ -42,6 +43,7 @@ public class PdfRenderer {
             new PdfRendererBuilder()
                     .useFont(() -> font("NanumMyeongjo-Regular.ttf"), FONT_FAMILY, 400, FontStyle.NORMAL, true)
                     .useFont(() -> font("NanumMyeongjo-Bold.ttf"), FONT_FAMILY, 700, FontStyle.NORMAL, true)
+                    .useUnicodeLineBreaker(new SpaceBreaker())
                     .withHtmlContent(html, null)
                     .toStream(pdf)
                     .run();
@@ -70,5 +72,27 @@ public class PdfRenderer {
     // 서버에 한글 글꼴이 없어도 되도록 프로그램에 넣어 둔 파일을 쓴다
     private static InputStream font(String fileName) {
         return PdfRenderer.class.getResourceAsStream("/fonts/" + fileName);
+    }
+
+    /** 띄어쓰기에서만 줄을 바꾼다. 기본 규칙은 한글을 글자마다 끊어 「주계좌 / 로」처럼 나눈다 */
+    private static class SpaceBreaker implements FSTextBreaker {
+
+        private String text;
+        private int from;
+
+        @Override
+        public void setText(String text) {
+            this.text = text;
+            this.from = 0;
+        }
+
+        @Override
+        public int next() {
+            int space = text.indexOf(' ', from);
+            if (space >= 0) {
+                from = space + 1;
+            }
+            return space;
+        }
     }
 }
