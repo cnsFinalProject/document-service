@@ -29,6 +29,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** DB 없이 S3 연결만 띄워 Silo에 넣고 받는다 */
 @SpringBootTest(classes = {StorageConfig.class, DocumentStorage.class}, webEnvironment = WebEnvironment.NONE)
@@ -43,6 +44,9 @@ class DocumentStorageTest {
 
     @Autowired
     private S3Client s3Client;
+
+    @Autowired
+    private S3Presigner s3Presigner;
 
     @Autowired
     private StorageProperties properties;
@@ -71,6 +75,17 @@ class DocumentStorageTest {
         assertThat(second.versionId()).isNotEqualTo(first.versionId());
         assertThat(get(first).asByteArray()).isEqualTo(bytes("first"));
         assertThat(get(second).asByteArray()).isEqualTo(bytes("second"));
+    }
+
+    @Test
+    void 버전_관리가_꺼진_버킷이면_예외를_던진다() {
+        s3Client.createBucket(request -> request.bucket("versioning-off"));
+        DocumentStorage storage = new DocumentStorage(s3Client, s3Presigner, new StorageProperties("versioning-off",
+                properties.signatureBucket(), properties.region(), properties.presignTtl(), properties.endpoint(), null, null));
+
+        assertThatThrownBy(() -> storage.put("contracts/1/original/TEST-3.pdf", bytes("abc"), PDF))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("버전 관리");
     }
 
     @Test

@@ -62,7 +62,8 @@ public class PdfRenderer {
     }
 
     private static CmapLookup loadGlyphs() {
-        try (TrueTypeFont font = new TTFParser().parse(new RandomAccessReadBuffer(font("NanumMyeongjo-Regular.ttf")))) {
+        try (InputStream file = font("NanumMyeongjo-Regular.ttf");
+             TrueTypeFont font = new TTFParser().parse(new RandomAccessReadBuffer(file))) {
             return font.getUnicodeCmapLookup();
         } catch (IOException e) {
             throw new UncheckedIOException("글꼴을 읽지 못했다", e);
