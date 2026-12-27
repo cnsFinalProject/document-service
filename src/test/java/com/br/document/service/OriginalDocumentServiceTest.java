@@ -1,0 +1,183 @@
+package com.br.document.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+import com.br.common.error.BusinessException;
+import com.br.common.error.CommonErrorCode;
+import com.br.document.SiloConfiguration;
+import com.br.document.TestcontainersConfiguration;
+import com.br.document.client.DocumentStorage;
+import com.br.document.config.StorageProperties;
+import com.br.document.dto.OriginalDocumentRequest;
+import com.br.document.dto.OriginalDocumentRequest.Installment;
+import com.br.document.dto.OriginalDocumentRequest.Parties;
+import com.br.document.dto.OriginalDocumentRequest.Party;
+import com.br.document.dto.OriginalDocumentRequest.Terms;
+import com.br.document.entity.ContractDocument;
+import com.br.document.entity.DocumentKind;
+import com.br.document.entity.DocumentStatus;
+import com.br.document.repository.ContractDocumentRepository;
+import com.br.document.service.OriginalDocumentService.Result;
+import java.security.MessageDigest;
+import java.time.LocalDate;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import software.amazon.awssdk.services.s3.S3Client;
+
+/** 앱 전체를 MariaDB, Silo와 함께 띄운다. S3 저장은 실제로 하고, 호출 횟수를 세거나 겹치게 할 때만 끼어든다 */
+@SpringBootTest
+@Import({TestcontainersConfiguration.class, SiloConfiguration.class})
+class OriginalDocumentServiceTest {
+
+    private static final String DOC_NO = "L-20261119-0042";
+
+    @Autowired
+    private OriginalDocumentService service;
+
+    @Autowired
+    private ContractDocumentRepository repository;
+
+    @Autowired
+    private S3Client s3Client;
+
+    @Autowired
+    private StorageProperties properties;
+
+    @MockitoSpyBean
+    private DocumentStorage storage;
+
+    @AfterEach
+    void 넣은_행을_지운다() {
+        repository.deleteAll();
+    }
+
+    @Test
+    void 처음이면_PDF를_S3에_넣고_그_파일의_지문을_돌려준다() throws Exception {
+        Result result = service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        assertThat(result.created()).isTrue();
+        ContractDocument saved = repository.findAll().getFirst();
+        assertThat(result.document().documentId()).isEqualTo(saved.getId());
+        assertThat(result.document().contractNo()).isEqualTo(DOC_NO);
+        assertThat(result.document().version()).isEqualTo(1);
+        assertThat(saved.getStatus()).isEqualTo(DocumentStatus.READY);
+        assertThat(saved.getKind()).isEqualTo(DocumentKind.ORIGINAL);
+        assertThat(saved.getContractId()).isEqualTo(42L);
+        assertThat(saved.getOfferId()).isEqualTo(7L);
+        assertThat(saved.getLenderId()).isEqualTo(11L);
+        assertThat(saved.getBorrowerId()).isEqualTo(12L);
+        assertThat(saved.getS3Key()).isEqualTo("contracts/42/original/L-20261119-0042.pdf");
+
+        byte[] pdf = s3Client.getObjectAsBytes(get -> get.bucket(properties.bucket())
+                .key(saved.getS3Key()).versionId(saved.getS3VersionId())).asByteArray();
+        assertThat(pdf).startsWith("%PDF".getBytes());
+        assertThat(result.document().docHash()).isEqualTo(saved.getSha256())
+                .isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pdf)));
+    }
+
+    @Test
+    void 같은_제안으로_다시_오면_PDF를_만들지_않고_처음_지문을_돌려준다() {
+        Result first = service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        Result second = service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        assertThat(second.created()).isFalse();
+        assertThat(second.document()).isEqualTo(first.document());
+        verify(storage, times(1)).put(any(), any(), any());
+    }
+
+    @Test
+    void 두_요청이_겹쳐도_원문은_하나이고_둘_다_같은_지문을_받는다() {
+        // 둘 다 「없음」을 읽고 S3에 넣은 뒤에야 저장으로 넘어가게 해서 반드시 겹치게 한다
+        CyclicBarrier bothStored = new CyclicBarrier(2);
+        doAnswer(call -> {
+            Object file = call.callRealMethod();
+            bothStored.await(20, TimeUnit.SECONDS);
+            return file;
+        }).when(storage).put(any(), any(), any());
+        OriginalDocumentRequest request = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+
+        CompletableFuture<Result> a = CompletableFuture.supplyAsync(() -> service.create(request));
+        CompletableFuture<Result> b = CompletableFuture.supplyAsync(() -> service.create(request));
+
+        assertThat(List.of(a.join().created(), b.join().created())).containsExactlyInAnyOrder(true, false);
+        assertThat(a.join().document()).isEqualTo(b.join().document());
+        assertThat(repository.findAll()).singleElement()
+                .extracting(ContractDocument::getSha256).isEqualTo(a.join().document().docHash());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "contractId, 43, L-20261119-0042, 11, 12",
+            "contractNo, 42, L-20261119-0043, 11, 12",
+            "lender,     42, L-20261119-0042, 13, 12",
+            "borrower,   42, L-20261119-0042, 11, 13"
+    })
+    void 있던_원문과_요청이_다르면_지문을_주지_않는다(String field, long contractId, String docNo, long lender, long borrower) {
+        service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        assertThatThrownBy(() -> service.create(request(contractId, docNo, 7L, lender, borrower, 5_000L)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageEndingWith("다른 값=[" + field + "]");
+    }
+
+    @Test
+    void 회차_합계가_원금과_다르면_아무것도_만들지_않고_거절한다() {
+        assertThatThrownBy(() -> service.create(request(42L, DOC_NO, 7L, 11L, 12L, 4_999L)))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.VALIDATION_FAILED));
+
+        verify(storage, never()).put(any(), any(), any());
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    void 다른_제안과_문서번호가_겹치면_오류를_숨기지_않는다() {
+        service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        assertThatThrownBy(() -> service.create(request(42L, DOC_NO, 8L, 11L, 12L, 5_000L)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void S3에_넣지_못하면_행을_남기지_않아_다시_만들_수_있다() {
+        OriginalDocumentRequest request = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        doThrow(new IllegalStateException("S3 실패")).doCallRealMethod().when(storage).put(any(), any(), any());
+
+        assertThatThrownBy(() -> service.create(request)).hasMessage("S3 실패");
+        assertThat(repository.count()).isZero();
+
+        assertThat(service.create(request).created()).isTrue();
+    }
+
+    /** 원금은 10,000원이고 첫 회차는 5,000원이다 */
+    private static OriginalDocumentRequest request(long contractId, String docNo, long offerId,
+                                                   long lenderId, long borrowerId, long secondAmount) {
+        return new OriginalDocumentRequest(contractId, docNo, 1, DocumentKind.ORIGINAL, offerId,
+                new Parties(
+                        new Party(lenderId, "박도윤", LocalDate.of(1998, 4, 12), "010-0000-1111"),
+                        new Party(borrowerId, "이하린", LocalDate.of(2001, 9, 3), "010-0000-2222")),
+                new Terms(10_000L, List.of(
+                        new Installment("1", LocalDate.of(2026, 12, 31), 5_000L),
+                        new Installment("2", LocalDate.of(2027, 1, 31), secondAmount))));
+    }
+}

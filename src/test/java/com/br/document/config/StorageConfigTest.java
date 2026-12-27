@@ -8,6 +8,8 @@ import java.net.ServerSocket;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -22,16 +24,17 @@ class StorageConfigTest {
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(StorageConfig.class);
 
-    @Test
-    void 버킷_이름이_없으면_서버가_시작할_때_멈춘다() {
-        contextRunner.withPropertyValues("STORAGE_BUCKET=")
+    @ParameterizedTest
+    @CsvSource({"STORAGE_BUCKET, 'bucket'", "STORAGE_SIGNATURE_BUCKET, 'signatureBucket'"})
+    void 버킷_이름이_하나라도_없으면_서버가_시작할_때_멈춘다(String missing, String field) {
+        contextRunner.withPropertyValues("STORAGE_BUCKET=test-bucket", "STORAGE_SIGNATURE_BUCKET=test-signatures", missing + "=")
                 .run(context -> assertThat(context).hasFailed()
-                        .getFailure().rootCause().hasMessageContaining("bucket"));
+                        .getFailure().rootCause().hasMessageContaining("on field '" + field + "'"));
     }
 
     @Test
     void endpoint와_계정이_없으면_AWS_주소와_SDK_기본_자격_증명을_쓴다() {
-        contextRunner.withPropertyValues("STORAGE_BUCKET=test-bucket")
+        contextRunner.withPropertyValues("STORAGE_BUCKET=test-bucket", "STORAGE_SIGNATURE_BUCKET=test-signatures")
                 .run(context -> {
                     var client = context.getBean(S3Client.class).serviceClientConfiguration();
                     assertThat(client.endpointOverride()).isEmpty();

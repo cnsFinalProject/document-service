@@ -13,11 +13,16 @@ spring:
       auto-offset-reset: earliest
   jpa:
     open-in-view: false
+    hibernate:
+      # 엔티티와 Flyway가 만든 테이블이 어긋나면 시작할 때 막는다. 테이블을 만들고 고치는 건 Flyway만 한다
+      ddl-auto: validate
 br:
-  # 차용증 PDF를 넣는 S3
+  # 차용증 PDF와 서명 그림을 넣는 S3
   storage:
     # 버킷 이름은 Terraform이 계정마다 다르게 만들어서 환경 변수로 받는다. 빠지면 빈 값이 되어 StorageProperties 검증이 시작을 막는다
     bucket: ${STORAGE_BUCKET:}
+    # 차용증 버킷에는 10년 잠금을 걸 예정이라, 지워야 하는 서명 그림은 잠그지 않는 버킷에 따로 넣는다
+    signature-bucket: ${STORAGE_SIGNATURE_BUCKET:}
     region: ap-northeast-2
     # presigned 주소가 열려 있는 시간. API 명세의 urlExpiresAt 기준
     presign-ttl: 5m

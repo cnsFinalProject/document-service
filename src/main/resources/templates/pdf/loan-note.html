@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!-- 서명 전 차용증(원문). 값은 LoanNoteModel에서 글자로 다 만들어 온다. 태그는 <br/>처럼 꼭 닫는다 -->
+<head>
+    <title>차용증</title>
+    <style>
+        @page {
+            size: A4; margin: 20mm;
+            @bottom-left { content: element(docNo); }
+            @bottom-right { content: counter(page) "/" counter(pages); font-family: NanumMyeongjo; font-size: 9pt; }
+        }
+        body { font-family: NanumMyeongjo; font-size: 11pt; line-height: 1.6; margin: 0; }
+        p { margin: 0 0 1.5mm 0; }
+        h1 { font-size: 22pt; text-align: center; margin: 4mm 0 0 0; }
+        h2 { font-size: 11pt; margin: 5mm 0 1.5mm 0; page-break-after: avoid; }
+        /* 칸 너비는 표마다 th에 적고 긴 이름은 칸 안에서 나눈다. 너비가 없으면 긴 이름에 밀려 전화번호가 여러 줄로 쪼개진다 */
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 0.5pt solid #000; padding: 1mm 2mm; text-align: left; font-size: 10pt; word-wrap: break-word; }
+        tr { page-break-inside: avoid; }
+        .footer { position: running(docNo); font-size: 9pt; }
+        .subtitle { text-align: center; font-weight: 700; }
+        .doc-no { text-align: right; font-size: 10pt; }
+        /* 회차가 많아 다음 쪽으로 넘어가면 머리 줄을 다시 찍는다 */
+        .schedule { margin: 2mm 0 3mm 0; -fs-table-paginate: paginate; }
+        .money { text-align: right; }
+        .notice { border: 0.5pt solid #000; padding: 2mm 4mm; margin-top: 6mm; font-size: 9pt; page-break-inside: avoid; }
+        .notice p { margin: 0; }
+        .sign { page-break-inside: avoid; }
+        .contract-date { text-align: center; margin: 6mm 0; }
+        .sign td { height: 14mm; vertical-align: middle; }
+    </style>
+</head>
+<body>
+<div class="footer">문서번호 [[${note.contractNo}]]</div>
+
+<h1>차 용 증</h1>
+<p class="subtitle">금전소비대차계약서</p>
+<p class="doc-no">문서번호 [[${note.contractNo}]]</p>
+
+<h2>당사자</h2>
+<table>
+    <tr>
+        <th style="width: 24%">구분</th><th style="width: 17%">성명</th><th style="width: 19%">생년월일</th>
+        <th style="width: 18%">휴대폰 번호</th><th style="width: 22%">본인확인</th>
+    </tr>
+    <tr>
+        <td>채권자(빌려주는 사람)</td>
+        <td th:text="${note.lender.name}"></td>
+        <td th:text="${note.lender.birthDate}"></td>
+        <td th:text="${note.lender.phone}"></td>
+        <td>휴대폰 본인인증 완료</td>
+    </tr>
+    <tr>
+        <td>채무자(빌리는 사람)</td>
+        <td th:text="${note.borrower.name}"></td>
+        <td th:text="${note.borrower.birthDate}"></td>
+        <td th:text="${note.borrower.phone}"></td>
+        <td>휴대폰 본인인증 완료</td>
+    </tr>
+</table>
+<p style="margin-top: 4mm">채권자와 채무자는 다음과 같이 금전소비대차계약을 체결한다.</p>
+
+<h2>제1조 (차용금과 지급)</h2>
+<p>1. 채권자는 채무자에게 금 [[${note.amountInKorean}]] 원정(₩[[${note.amount}]])을 빌려주고, 채무자는 이를 빌린다.</p>
+<p>2. 이 계약의 이자는 없다.</p>
+<p>3. 채권자는 계약일부터 24시간 안에 바로바로 앱의 송금 기능으로 위 금액을 채무자 본인 명의의 주계좌로 보낸다. 위 금액이 채무자의 주계좌에 입금된 날을 차용일로 한다.</p>
+
+<h2>제2조 (변제 방법)</h2>
+<p>1. 채무자는 아래 일정에 따라 바로바로 앱의 상환 기능으로 채권자 본인 명의의 주계좌에 갚는다.</p>
+<table class="schedule">
+    <thead>
+    <tr><th style="width: 20%">회차</th><th style="width: 50%">상환일</th><th style="width: 30%" class="money">금액</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="i : ${note.installments}">
+        <td>[[${i.label}]]회차</td>
+        <td th:text="${i.dueDate}"></td>
+        <td class="money">[[${i.amount}]]원</td>
+    </tr>
+    <tr><td>합계</td><td></td><td class="money">[[${note.installmentTotal}]]원</td></tr>
+    </tbody>
+</table>
+<p>2. 채무자는 각 회차의 금액을 한 번에 갚는다.</p>
+<p>3. 회차의 금액이 채권자의 주계좌에 입금되면 그 회차는 변제된 것으로 하며, 바로바로는 회차마다 영수증을 발급한다.</p>
+
+<h2>제3조 (기한 전 변제와 일정 변경)</h2>
+<p>1. 채무자는 상환일 전에 미리 갚을 수 없다.</p>
+<p>2. 상환 일정은 바로바로 앱의 변경 요청(회차 나누기, 상환일 미루기)에 상대방이 동의한 경우에만 바꿀 수 있다. 변경은 이 계약에 대하여 3회까지 할 수 있으며, 수수료는 없다.</p>
+<p>3. 상환 일정이 바뀌면 바뀐 일정으로 이 차용증을 대체하는 새 차용증을 작성하고, 채권자와 채무자가 다시 서명한다.</p>
+
+<h2>제4조 (전자문서와 전자서명)</h2>
+<p>1. 이 계약은 전자문서로 작성한다.</p>
+<p>2. 채권자와 채무자는 이 차용증에 한 전자서명을 서명 또는 기명날인에 갈음하는 것으로 합의한다.</p>
+<p>3. 서명된 이 차용증은 변경할 수 없도록 보관되며, 채권자와 채무자는 바로바로 앱에서 언제든지 열람하고 내려받을 수 있다.</p>
+
+<h2>제5조 (체결 방식)</h2>
+<p>채권자와 채무자는 바로바로 앱에서 위 조건에 합의하였고, 각자의 기기에서 이 차용증 전문을 확인한 뒤 휴대폰 본인인증을 거쳐 서명하였다. 두 사람의 서명이 모두 끝난 날을 계약일로 한다.</p>
+
+<div class="notice">
+    <p><b>안내</b></p>
+    <p>1. 상환일까지 갚지 않으면 지연손해금은 법이 정한 바에 따릅니다.</p>
+    <p>2. 영수증, 완납 확인서, 거래 내역 증명서는 바로바로 앱에서 무료로 바로 발급받을 수 있습니다.</p>
+    <p>3. 이 차용증은 공정증서가 아니므로, 이것만으로 강제집행을 할 수는 없습니다.</p>
+</div>
+
+<!-- 원문을 만들 때는 서명 전이라 계약일 숫자와 서명, 서명 일시를 비워 둔다 -->
+<div class="sign">
+    <p class="contract-date"><b>계약일</b>&#160;&#160;20&#160;&#160;&#160;&#160;&#160;&#160;년&#160;&#160;&#160;&#160;&#160;&#160;월&#160;&#160;&#160;&#160;&#160;&#160;일&#160;&#160;(두 사람 서명이 모두 끝난 날)</p>
+    <table>
+        <tr><th style="width: 16%">구분</th><th style="width: 18%">성명</th><th style="width: 33%">서명</th><th style="width: 33%">서명 일시</th></tr>
+        <tr><td>채무자</td><td th:text="${note.borrower.name}"></td><td></td><td></td></tr>
+        <tr><td>채권자</td><td th:text="${note.lender.name}"></td><td></td><td></td></tr>
+    </table>
+</div>
+</body>
+</html>
