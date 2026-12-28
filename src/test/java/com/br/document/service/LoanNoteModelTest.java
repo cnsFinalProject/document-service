@@ -27,16 +27,20 @@ class LoanNoteModelTest {
                         new Installment("1", LocalDate.of(2026, 12, 31), 1_000_000L),
                         new Installment("2-1", LocalDate.of(2027, 2, 1), 100_000L))));
 
-        assertThat(LoanNoteModel.from(request)).isEqualTo(new LoanNoteModel(
+        LoanNote note = LoanNote.from(request);
+
+        assertThat(note.articles().getFirst().clauses().getFirst()).contains("금 일백일십만 원정(₩1,100,000)");
+        assertThat(LoanNoteModel.from(note)).isEqualTo(new LoanNoteModel(
                 "L-20261119-0042",
                 new LoanNoteModel.Party("박도윤", "1998년 4월 12일", "010-0000-1111"),
                 new LoanNoteModel.Party("이하린", "2001년 9월 3일", "010-0000-2222"),
-                "일백일십만",
-                "1,100,000",
+                note.preamble(),
+                note.articles(),
                 List.of(
                         new LoanNoteModel.Installment("1", "2026년 12월 31일", "1,000,000"),
                         new LoanNoteModel.Installment("2-1", "2027년 2월 1일", "100,000")),
-                "1,100,000"));
+                "1,100,000",
+                note.notes()));
     }
 
     @ParameterizedTest

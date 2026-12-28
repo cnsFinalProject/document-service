@@ -44,7 +44,8 @@ public class OriginalDocumentService {
             return reuse(existing.get(), request);
         }
 
-        byte[] pdf = pdfRenderer.render("pdf/loan-note", Map.of("note", LoanNoteModel.from(request)));
+        LoanNote note = LoanNote.from(request);
+        byte[] pdf = pdfRenderer.render("pdf/loan-note", Map.of("note", LoanNoteModel.from(note)));
         StoredFile file = storage.put(s3Key(request), pdf, "application/pdf");
         try {
             ContractDocument saved = repository.save(toDocument(request, file));

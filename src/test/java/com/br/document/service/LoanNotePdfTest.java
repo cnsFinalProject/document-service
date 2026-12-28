@@ -2,7 +2,14 @@ package com.br.document.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.br.document.dto.OriginalDocumentRequest;
+import com.br.document.dto.OriginalDocumentRequest.Installment;
+import com.br.document.dto.OriginalDocumentRequest.Parties;
+import com.br.document.dto.OriginalDocumentRequest.Party;
+import com.br.document.dto.OriginalDocumentRequest.Terms;
+import com.br.document.entity.DocumentKind;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +39,8 @@ class LoanNotePdfTest {
     @Test
     void 차용증_전문이_빠진_값_없이_PDF에_찍힌다() throws IOException {
         List<String> pages = render(List.of(
-                new LoanNoteModel.Installment("1", "2026년 12월 31일", "100,000"),
-                new LoanNoteModel.Installment("2-1", "2027년 1월 31일", "200,000")));
+                new Installment("1", LocalDate.of(2026, 12, 31), 100_000L),
+                new Installment("2-1", LocalDate.of(2027, 1, 31), 200_000L)));
 
         assertThat(String.join("", pages).replaceAll("문서번호 L-20261119-0042\\s+\\d/\\d", ""))
                 .isEqualToNormalizingWhitespace("""
@@ -122,21 +129,23 @@ class LoanNotePdfTest {
         assertThat(rightEnds).isNotEmpty().allMatch(x -> x <= pageWidth - margin + 0.5f);
     }
 
-    private static List<LoanNoteModel.Installment> installments(int count) {
+    private static List<Installment> installments(int count) {
         return IntStream.rangeClosed(1, count)
-                .mapToObj(n -> new LoanNoteModel.Installment(String.valueOf(n), "2026년 12월 31일", "5,000"))
+                .mapToObj(n -> new Installment(String.valueOf(n), LocalDate.of(2026, 12, 31), 5_000L))
                 .toList();
     }
 
-    private byte[] pdf(String lenderName, List<LoanNoteModel.Installment> installments) {
-        return pdfRenderer.render("pdf/loan-note", Map.of("note", new LoanNoteModel(
-                "L-20261119-0042",
-                new LoanNoteModel.Party(lenderName, "1998년 4월 12일", "010-0000-1111"),
-                new LoanNoteModel.Party("이하린", "2001년 9월 3일", "010-0000-2222"),
-                "삼십만", "300,000", installments, "300,000")));
+    private byte[] pdf(String lenderName, List<Installment> installments) {
+        LoanNote note = LoanNote.from(new OriginalDocumentRequest(
+                42L, "L-20261119-0042", 1, DocumentKind.ORIGINAL, 7L,
+                new Parties(
+                        new Party(11L, lenderName, LocalDate.of(1998, 4, 12), "010-0000-1111"),
+                        new Party(12L, "이하린", LocalDate.of(2001, 9, 3), "010-0000-2222")),
+                new Terms(300_000L, installments)));
+        return pdfRenderer.render("pdf/loan-note", Map.of("note", LoanNoteModel.from(note)));
     }
 
-    private List<String> render(List<LoanNoteModel.Installment> installments) throws IOException {
+    private List<String> render(List<Installment> installments) throws IOException {
         return read(pdf("박도윤", installments));
     }
 
