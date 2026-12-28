@@ -40,7 +40,20 @@ class LoanNoteModelTest {
                         new LoanNoteModel.Installment("1", "2026년 12월 31일", "1,000,000"),
                         new LoanNoteModel.Installment("2-1", "2027년 2월 1일", "100,000")),
                 "1,100,000",
-                note.notes()));
+                note.notes(),
+                note.contractDateNote()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "010-1234-5678, 010-****-5678",
+            "01012345678, 010-****-5678",
+            "0101234567, 010-***-4567",
+            "01012345, ***",
+            "+82 10-1234-5678, ***"
+    })
+    void 전화번호는_가운데를_가린다(String phone, String masked) {
+        assertThat(LoanNote.maskPhone(phone)).isEqualTo(masked);
     }
 
     @ParameterizedTest

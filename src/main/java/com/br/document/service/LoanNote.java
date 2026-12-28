@@ -1,6 +1,8 @@
 package com.br.document.service;
 
 import com.br.document.dto.OriginalDocumentRequest;
+import com.br.document.entity.DocumentContent;
+import com.br.document.entity.PartyRole;
 import java.util.List;
 
 /**
@@ -8,6 +10,7 @@ import java.util.List;
  * 이름, 생년월일, 전화번호가 들어 있어 로그에 찍지 않는다.
  *
  * @param notes 조항 아래 안내. 번호는 양식에서 붙인다
+ * @param contractDateNote 계약일 자리에 날짜 대신 적는 글
  */
 record LoanNote(
         String contractNo,
@@ -15,7 +18,8 @@ record LoanNote(
         OriginalDocumentRequest.Terms terms,
         String preamble,
         List<Article> articles,
-        List<String> notes
+        List<String> notes,
+        String contractDateNote
 ) {
 
     /** @param clauses 조 안의 항. 번호까지 적은 글이다 */
@@ -52,6 +56,37 @@ record LoanNote(
                 List.of(
                         "상환일까지 갚지 않으면 지연손해금은 법이 정한 바에 따릅니다.",
                         "영수증, 완납 확인서, 거래 내역 증명서는 바로바로 앱에서 무료로 바로 발급받을 수 있습니다.",
-                        "이 차용증은 공정증서가 아니므로, 이것만으로 강제집행을 할 수는 없습니다."));
+                        "이 차용증은 공정증서가 아니므로, 이것만으로 강제집행을 할 수는 없습니다."),
+                "두 사람 서명이 모두 끝난 날");
+    }
+
+    /** 문서 행에 저장할 조건과 글. 전화번호는 가린다 */
+    DocumentContent toContent(int version) {
+        return new DocumentContent(
+                version,
+                new DocumentContent.Terms(terms.amount(), terms.installments().stream()
+                        .map(i -> new DocumentContent.Installment(i.label(), i.dueDate(), i.amount()))
+                        .toList()),
+                new DocumentContent.Content(
+                        List.of(party(PartyRole.LENDER, parties.lender()), party(PartyRole.BORROWER, parties.borrower())),
+                        preamble,
+                        articles.stream()
+                                .map(a -> new DocumentContent.Article(a.no(), a.title(), String.join("\n", a.clauses())))
+                                .toList(),
+                        notes,
+                        "계약일 " + contractDateNote));
+    }
+
+    /** 본인인증을 마친 회원만 계약할 수 있어 양식에도 「휴대폰 본인인증 완료」로 찍는다 */
+    private static DocumentContent.Party party(PartyRole role, OriginalDocumentRequest.Party party) {
+        return new DocumentContent.Party(role, party.name(), party.birthDate(), maskPhone(party.phone()), true);
+    }
+
+    /** 01012345678이면 010-****-5678. 10, 11자리는 user의 가림 규칙과 같고, 다른 길이는 얼마나 드러날지 알 수 없어 모두 가린다 */
+    static String maskPhone(String phone) {
+        String digits = phone.replaceAll("[^0-9]", "");
+        int length = digits.length();
+        return length != 10 && length != 11 ? "***"
+                : digits.substring(0, 3) + "-" + "*".repeat(length - 7) + "-" + digits.substring(length - 4);
     }
 }

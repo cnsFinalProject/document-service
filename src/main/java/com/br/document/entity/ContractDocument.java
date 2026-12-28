@@ -13,6 +13,8 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 계약문서기본(tb_ctrt_doc_m). 문서의 위치와 지문이고, 파일은 S3에 있다. 컬럼의 뜻과 CHECK 제약은 V2__init.sql 머리말에 있다.
@@ -65,9 +67,15 @@ public class ContractDocument extends BaseTimeEntity {
     @Column(name = "sha256_hash")
     private String sha256;
 
+    /** 문서에 적힌 조건과 글. 이 컬럼(V5)이 생기기 전에 만든 원문이면 null */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "doc_cn")
+    private DocumentContent content;
+
     @Builder
     private ContractDocument(String docNo, Long contractId, Long lenderId, Long borrowerId, DocumentKind kind,
-                             Long offerId, DocumentStatus status, String s3Key, String s3VersionId, String sha256) {
+                             Long offerId, DocumentStatus status, String s3Key, String s3VersionId, String sha256,
+                             DocumentContent content) {
         this.docNo = docNo;
         this.contractId = contractId;
         this.lenderId = lenderId;
@@ -78,5 +86,6 @@ public class ContractDocument extends BaseTimeEntity {
         this.s3Key = s3Key;
         this.s3VersionId = s3VersionId;
         this.sha256 = sha256;
+        this.content = content;
     }
 }

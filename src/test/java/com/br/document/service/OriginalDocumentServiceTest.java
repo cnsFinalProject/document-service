@@ -21,8 +21,10 @@ import com.br.document.dto.OriginalDocumentRequest.Parties;
 import com.br.document.dto.OriginalDocumentRequest.Party;
 import com.br.document.dto.OriginalDocumentRequest.Terms;
 import com.br.document.entity.ContractDocument;
+import com.br.document.entity.DocumentContent;
 import com.br.document.entity.DocumentKind;
 import com.br.document.entity.DocumentStatus;
+import com.br.document.entity.PartyRole;
 import com.br.document.repository.ContractDocumentRepository;
 import com.br.document.service.OriginalDocumentService.Result;
 import java.security.MessageDigest;
@@ -32,6 +34,9 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -61,6 +67,9 @@ class OriginalDocumentServiceTest {
 
     @Autowired
     private StorageProperties properties;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @MockitoSpyBean
     private DocumentStorage storage;
@@ -92,6 +101,41 @@ class OriginalDocumentServiceTest {
         assertThat(pdf).startsWith("%PDF".getBytes());
         assertThat(result.document().docHash()).isEqualTo(saved.getSha256())
                 .isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pdf)));
+    }
+
+    @Test
+    void PDF에_찍은_조건과_글을_문서_행에도_저장한다() throws Exception {
+        service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        ContractDocument saved = repository.findAll().getFirst();
+        DocumentContent content = saved.getContent();
+        assertThat(content.version()).isEqualTo(1);
+        assertThat(content.terms()).isEqualTo(new DocumentContent.Terms(10_000L, List.of(
+                new DocumentContent.Installment("1", LocalDate.of(2026, 12, 31), 5_000L),
+                new DocumentContent.Installment("2", LocalDate.of(2027, 1, 31), 5_000L))));
+        assertThat(content.content().parties()).containsExactly(
+                new DocumentContent.Party(PartyRole.LENDER, "박도윤", LocalDate.of(1998, 4, 12), "010-****-1111", true),
+                new DocumentContent.Party(PartyRole.BORROWER, "이하린", LocalDate.of(2001, 9, 3), "010-****-2222", true));
+        assertThat(content.content().contractDateLine()).isEqualTo("계약일 두 사람 서명이 모두 끝난 날");
+        assertThat(content.content().articles()).extracting(DocumentContent.Article::no).containsExactly(1, 2, 3, 4, 5);
+
+        // 사람이 읽은 글과 서명한 PDF가 다르면 안 된다
+        String pdf = squeeze(pdfText(saved));
+        assertThat(pdf).contains(squeeze(content.content().preamble()));
+        assertThat(content.content().notes()).hasSize(3).allSatisfy(note -> assertThat(pdf).contains(squeeze(note)));
+        assertThat(content.content().articles()).allSatisfy(article -> {
+            assertThat(pdf).contains(squeeze("제%d조 (%s)".formatted(article.no(), article.title())));
+            assertThat(article.body().split("\n")).allSatisfy(clause -> assertThat(pdf).contains(squeeze(clause)));
+        });
+    }
+
+    @Test
+    void DB에는_날짜를_글자로_넣고_전체_전화번호를_남기지_않는다() {
+        service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        String json = jdbc.queryForObject("select doc_cn from tb_ctrt_doc_m", String.class);
+        assertThat(json).contains("\"2027-01-31\"", "\"1998-04-12\"", "\"LENDER\"")
+                .doesNotContain("0000-1111", "0000-2222", "00001111", "00002222");
     }
 
     @Test
@@ -141,6 +185,26 @@ class OriginalDocumentServiceTest {
     }
 
     @Test
+    void 있던_원문과_버전이나_조건이_다르면_지문을_주지_않는다() {
+        OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        service.create(first);
+        Terms oneTime = new Terms(10_000L, List.of(new Installment("1", LocalDate.of(2026, 12, 31), 10_000L)));
+
+        assertThatThrownBy(() -> service.create(new OriginalDocumentRequest(42L, DOC_NO, 2, DocumentKind.ORIGINAL, 7L,
+                first.parties(), oneTime)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageEndingWith("다른 값=[version, terms]");
+    }
+
+    @Test
+    void 글을_저장하기_전에_만든_원문도_돌려준다() {
+        Result first = service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+        jdbc.update("update tb_ctrt_doc_m set doc_cn = null");
+
+        assertThat(service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L)).document()).isEqualTo(first.document());
+    }
+
+    @Test
     void 회차_합계가_원금과_다르면_아무것도_만들지_않고_거절한다() {
         assertThatThrownBy(() -> service.create(request(42L, DOC_NO, 7L, 11L, 12L, 4_999L)))
                 .isInstanceOfSatisfying(BusinessException.class, e ->
@@ -167,6 +231,21 @@ class OriginalDocumentServiceTest {
         assertThat(repository.count()).isZero();
 
         assertThat(service.create(request).created()).isTrue();
+    }
+
+    private String pdfText(ContractDocument document) throws Exception {
+        byte[] pdf = s3Client.getObjectAsBytes(get -> get.bucket(properties.bucket())
+                .key(document.getS3Key()).versionId(document.getS3VersionId())).asByteArray();
+        try (PDDocument opened = Loader.loadPDF(pdf)) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            return stripper.getText(opened);
+        }
+    }
+
+    /** PDF는 줄이 바뀌는 자리가 달라 빈칸을 빼고 비교한다 */
+    private static String squeeze(String text) {
+        return text.replaceAll("\\s+", "");
     }
 
     /** 원금은 10,000원이고 첫 회차는 5,000원이다 */

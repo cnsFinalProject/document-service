@@ -17,7 +17,8 @@ record LoanNoteModel(
         List<LoanNote.Article> articles,
         List<Installment> installments,
         String installmentTotal,
-        List<String> notes
+        List<String> notes,
+        String contractDateNote
 ) {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy년 M월 d일");
@@ -45,7 +46,8 @@ record LoanNoteModel(
                 withComma(terms.installments().stream()
                         .mapToLong(OriginalDocumentRequest.Installment::amount)
                         .sum()),
-                note.notes());
+                note.notes(),
+                note.contractDateNote());
     }
 
     private static Party party(OriginalDocumentRequest.Party party) {
