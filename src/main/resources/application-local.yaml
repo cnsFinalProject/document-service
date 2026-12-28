@@ -14,6 +14,8 @@ spring:
     user: document_mig
     password: ${LOCAL_DB_PASSWORD:local}
 br:
+  contract:
+    base-url: ${CONTRACT_URL:http://localhost:8082}
   storage:
     # 로컬에 띄운 Silo(S3 호환). 계정은 Silo 기본값이고 로컬에서만 쓴다
     endpoint: http://localhost:9000
