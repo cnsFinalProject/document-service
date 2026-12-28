@@ -7,6 +7,7 @@ import com.br.document.client.StoredFile;
 import com.br.document.dto.OriginalDocumentRequest;
 import com.br.document.dto.OriginalDocumentResponse;
 import com.br.document.entity.ContractDocument;
+import com.br.document.entity.DocumentContent;
 import com.br.document.entity.DocumentKind;
 import com.br.document.entity.DocumentStatus;
 import com.br.document.repository.ContractDocumentRepository;
@@ -39,15 +40,17 @@ public class OriginalDocumentService {
     public Result create(OriginalDocumentRequest request) {
         requireSameTotal(request.terms());
 
+        LoanNote note = LoanNote.from(request);
+        DocumentContent content = note.toContent(request.version());
         Optional<ContractDocument> existing = find(request);
         if (existing.isPresent()) {
-            return reuse(existing.get(), request);
+            return reuse(existing.get(), request, content);
         }
 
-        byte[] pdf = pdfRenderer.render("pdf/loan-note", Map.of("note", LoanNoteModel.from(request)));
+        byte[] pdf = pdfRenderer.render("pdf/loan-note", Map.of("note", LoanNoteModel.from(note)));
         StoredFile file = storage.put(s3Key(request), pdf, "application/pdf");
         try {
-            ContractDocument saved = repository.save(toDocument(request, file));
+            ContractDocument saved = repository.save(toDocument(request, file, content));
             log.info("원문을 만듦 documentId={} contractId={} offerId={}",
                     saved.getId(), saved.getContractId(), saved.getOfferId());
             return new Result(true, toResponse(saved, request));
@@ -55,7 +58,7 @@ public class OriginalDocumentService {
             // 조회와 저장 사이에 같은 제안의 원문이 먼저 저장됐다. 그런 원문이 없으면 다른 문제이므로 그대로 던진다
             ContractDocument first = find(request).orElseThrow(() -> e);
             log.info("먼저 저장된 원문을 돌려줌 documentId={} offerId={}", first.getId(), first.getOfferId());
-            return reuse(first, request);
+            return reuse(first, request, content);
         }
     }
 
@@ -73,8 +76,8 @@ public class OriginalDocumentService {
         return repository.findByKindAndOfferId(DocumentKind.ORIGINAL, request.offerId());
     }
 
-    /** 문서번호나 당사자가 다른 원문의 지문을 주면 그대로 서명된다. contract의 버그이므로 500으로 끝낸다 */
-    private static Result reuse(ContractDocument document, OriginalDocumentRequest request) {
+    /** 문서번호, 당사자, 조건이 다른 원문의 지문을 주면 그대로 서명된다. contract의 버그이므로 500으로 끝낸다 */
+    private static Result reuse(ContractDocument document, OriginalDocumentRequest request, DocumentContent content) {
         List<String> different = new ArrayList<>();
         if (!document.getContractId().equals(request.contractId())) {
             different.add("contractId");
@@ -88,6 +91,14 @@ public class OriginalDocumentService {
         if (!document.getBorrowerId().equals(request.parties().borrower().userId())) {
             different.add("borrower");
         }
+        // 글은 비교하지 않는다. 조항 글을 고쳐 배포한 뒤에 같은 제안이 다시 오면 막히기 때문이다
+        DocumentContent saved = document.getContent();
+        if (saved != null && saved.version() != content.version()) {
+            different.add("version");
+        }
+        if (saved != null && !saved.terms().equals(content.terms())) {
+            different.add("terms");
+        }
         if (!different.isEmpty()) {
             throw new IllegalStateException("있던 원문과 요청이 다르다 documentId=%d offerId=%d 다른 값=%s"
                     .formatted(document.getId(), document.getOfferId(), different));
@@ -99,7 +110,8 @@ public class OriginalDocumentService {
         return "contracts/%d/original/%s.pdf".formatted(request.contractId(), request.contractNo());
     }
 
-    private static ContractDocument toDocument(OriginalDocumentRequest request, StoredFile file) {
+    private static ContractDocument toDocument(OriginalDocumentRequest request, StoredFile file,
+                                               DocumentContent content) {
         return ContractDocument.builder()
                 .docNo(request.contractNo())
                 .contractId(request.contractId())
@@ -111,6 +123,7 @@ public class OriginalDocumentService {
                 .s3Key(file.key())
                 .s3VersionId(file.versionId())
                 .sha256(file.sha256())
+                .content(content)
                 .build();
     }
 

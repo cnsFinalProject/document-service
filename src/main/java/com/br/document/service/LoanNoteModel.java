@@ -7,18 +7,18 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 차용증 양식(pdf/loan-note)에 찍을 글자. 요청 값을 여기서 문자열로 다 바꾸고 양식에서는 바꾸지 않는다.
- *
- * @param amountInKorean 원금의 한글 표기. 「금」과 「원정」은 양식에 있다(예: 삼십만)
+ * 차용증 양식(pdf/loan-note)에 찍을 글자. 숫자와 날짜를 여기서 문자열로 다 바꾸고 양식에서는 바꾸지 않는다.
  */
 record LoanNoteModel(
         String contractNo,
         Party lender,
         Party borrower,
-        String amountInKorean,
-        String amount,
+        String preamble,
+        List<LoanNote.Article> articles,
         List<Installment> installments,
-        String installmentTotal
+        String installmentTotal,
+        List<String> notes,
+        String contractDateNote
 ) {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy년 M월 d일");
@@ -32,20 +32,22 @@ record LoanNoteModel(
     record Installment(String label, String dueDate, String amount) {
     }
 
-    static LoanNoteModel from(OriginalDocumentRequest request) {
-        OriginalDocumentRequest.Terms terms = request.terms();
+    static LoanNoteModel from(LoanNote note) {
+        OriginalDocumentRequest.Terms terms = note.terms();
         return new LoanNoteModel(
-                request.contractNo(),
-                party(request.parties().lender()),
-                party(request.parties().borrower()),
-                inKorean(terms.amount()),
-                withComma(terms.amount()),
+                note.contractNo(),
+                party(note.parties().lender()),
+                party(note.parties().borrower()),
+                note.preamble(),
+                note.articles(),
                 terms.installments().stream()
                         .map(i -> new Installment(i.label(), date(i.dueDate()), withComma(i.amount())))
                         .toList(),
                 withComma(terms.installments().stream()
                         .mapToLong(OriginalDocumentRequest.Installment::amount)
-                        .sum()));
+                        .sum()),
+                note.notes(),
+                note.contractDateNote());
     }
 
     private static Party party(OriginalDocumentRequest.Party party) {
@@ -56,7 +58,7 @@ record LoanNoteModel(
         return date.format(DATE);
     }
 
-    private static String withComma(long amount) {
+    static String withComma(long amount) {
         return String.format(Locale.KOREA, "%,d", amount);
     }
 
