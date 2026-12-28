@@ -119,6 +119,10 @@ class OriginalDocumentServiceTest {
         assertThat(content.content().contractDateLine()).isEqualTo("계약일 두 사람 서명이 모두 끝난 날");
         assertThat(content.content().articles()).extracting(DocumentContent.Article::no).containsExactly(1, 2, 3, 4, 5);
 
+        assertThat(content.content().articles()).extracting(DocumentContent.Article::body).containsExactlyElementsOf(
+                LoanNote.from(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L)).articles().stream()
+                        .map(article -> String.join("\n", article.clauses())).toList());
+
         // 사람이 읽은 글과 서명한 PDF가 다르면 안 된다
         String pdf = squeeze(pdfText(saved));
         assertThat(pdf).contains(squeeze(content.content().preamble()));
