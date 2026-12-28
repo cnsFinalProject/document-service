@@ -21,8 +21,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class DocumentQueryService {
 
-    private static final String SIGNING = "SIGNING";
-
     private final ContractClient contractClient;
     private final ContractDocumentRepository repository;
     private final DocumentStorage storage;
@@ -33,13 +31,14 @@ public class DocumentQueryService {
         if (!party.isParty()) {
             throw new BusinessException(CommonErrorCode.NOT_PARTY);
         }
-        // 합의가 풀렸거나 끝난 조건의 원문은 보여 주지 않는다. 서명본(SIGNED)은 만드는 기능이 아직 없다(3.4.3.1)
-        if (type != LoanNoteType.ORIGINAL || !SIGNING.equals(party.status())) {
+        // 지문이 없으면 서명할 원문이 없는 계약이다. 서명본(SIGNED)은 만드는 기능이 아직 없다(3.4.3.1)
+        if (type != LoanNoteType.ORIGINAL || party.docHash() == null) {
             throw new BusinessException(DocumentErrorCode.DOCUMENT_NOT_FOUND);
         }
 
+        // 한 계약에 원문이 둘 이상 남을 수 있다. contract가 서명 대상으로 정한 것만 준다
         ContractDocument original = repository
-                .findFirstByContractIdAndKindOrderByIdDesc(contractId, DocumentKind.ORIGINAL)
+                .findByContractIdAndKindAndSha256(contractId, DocumentKind.ORIGINAL, party.docHash())
                 .orElseThrow(() -> new BusinessException(DocumentErrorCode.DOCUMENT_NOT_FOUND));
         if (original.getContent() == null) {
             throw new IllegalStateException("원문에 저장된 글이 없다 documentId=" + original.getId());

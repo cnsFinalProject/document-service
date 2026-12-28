@@ -40,8 +40,6 @@ import java.util.HexFormat;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -83,7 +81,7 @@ class DocumentQueryServiceTest {
     @Test
     void 받은_주소로_연_PDF의_지문이_docHash와_같고_저장한_글을_준다() throws Exception {
         OriginalDocumentResponse created = create(CONTRACT_ID, "L-20261119-0042", 7L);
-        contractAnswers(true, "SIGNING");
+        contractAnswers(true, repository.findAll().getFirst().getSha256());
 
         ContractDocumentResponse response = get(LoanNoteType.ORIGINAL, null);
 
@@ -114,11 +112,10 @@ class DocumentQueryServiceTest {
         assertRejected(LoanNoteType.ORIGINAL, null, CommonErrorCode.NOT_PARTY);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"NEGOTIATING", "CONCLUDED", "REPAYING", "ENDED", "NEW_STATUS"})
-    void 서명_단계가_아니면_404(String status) {
+    @Test
+    void contract가_지문을_주지_않으면_원문이_있어도_404() {
         create(CONTRACT_ID, "L-20261119-0042", 7L);
-        contractAnswers(true, status);
+        contractAnswers(true, null);
 
         assertRejected(LoanNoteType.ORIGINAL, null, DocumentErrorCode.DOCUMENT_NOT_FOUND);
     }
@@ -126,7 +123,7 @@ class DocumentQueryServiceTest {
     @Test
     void 서명본을_달라고_하면_원문을_대신_주지_않고_404() {
         create(CONTRACT_ID, "L-20261119-0042", 7L);
-        contractAnswers(true, "SIGNING");
+        contractAnswers(true, repository.findAll().getFirst().getSha256());
 
         assertRejected(LoanNoteType.SIGNED, null, DocumentErrorCode.DOCUMENT_NOT_FOUND);
     }
@@ -134,7 +131,7 @@ class DocumentQueryServiceTest {
     @Test
     void 버전이_같을_때만_준다() {
         create(CONTRACT_ID, "L-20261119-0042", 7L);
-        contractAnswers(true, "SIGNING");
+        contractAnswers(true, repository.findAll().getFirst().getSha256());
 
         assertThat(get(LoanNoteType.ORIGINAL, 1).contractNo()).isEqualTo("L-20261119-0042");
         assertRejected(LoanNoteType.ORIGINAL, 2, DocumentErrorCode.DOCUMENT_NOT_FOUND);
@@ -142,26 +139,27 @@ class DocumentQueryServiceTest {
 
     @Test
     void 이_계약의_원문이_없으면_다른_계약의_것을_주지_않고_404() {
-        create(43L, "L-20261119-0043", 8L);
-        contractAnswers(true, "SIGNING");
+        contractAnswers(true, create(43L, "L-20261119-0043", 8L).docHash());
 
         assertRejected(LoanNoteType.ORIGINAL, null, DocumentErrorCode.DOCUMENT_NOT_FOUND);
     }
 
     @Test
-    void 원문이_여러_개면_가장_나중_것을_준다() {
-        create(CONTRACT_ID, "L-20261119-0042", 7L);
-        create(CONTRACT_ID, "L-20261119-0042-2", 9L);
-        contractAnswers(true, "SIGNING");
+    void 원문이_여러_개면_저장한_순서와_관계없이_contract가_정한_것을_준다() {
+        OriginalDocumentResponse first = create(CONTRACT_ID, "L-20261119-0042", 7L);
+        OriginalDocumentResponse second = create(CONTRACT_ID, "L-20261119-0042-2", 9L);
 
-        assertThat(get(LoanNoteType.ORIGINAL, null).contractNo()).isEqualTo("L-20261119-0042-2");
+        contractAnswers(true, first.docHash());
+        assertThat(get(LoanNoteType.ORIGINAL, null).docHash()).isEqualTo(first.docHash());
+        contractAnswers(true, second.docHash());
+        assertThat(get(LoanNoteType.ORIGINAL, null).docHash()).isEqualTo(second.docHash());
     }
 
     @Test
     void 글이_없는_옛_원문은_주소를_만들지_않고_실패한다() {
         create(CONTRACT_ID, "L-20261119-0042", 7L);
         jdbc.update("update tb_ctrt_doc_m set doc_cn = null");
-        contractAnswers(true, "SIGNING");
+        contractAnswers(true, repository.findAll().getFirst().getSha256());
 
         assertThatThrownBy(() -> get(LoanNoteType.ORIGINAL, null)).isInstanceOf(IllegalStateException.class);
         verify(storage, never()).presign(any(), any());
@@ -176,8 +174,8 @@ class DocumentQueryServiceTest {
         verify(storage, never()).presign(any(), any());
     }
 
-    private void contractAnswers(boolean isParty, String status) {
-        when(contractClient.getParty(CONTRACT_ID, USER_ID)).thenReturn(new PartyResponse(isParty, status));
+    private void contractAnswers(boolean isParty, String docHash) {
+        when(contractClient.getParty(CONTRACT_ID, USER_ID)).thenReturn(new PartyResponse(isParty, docHash));
     }
 
     private ContractDocumentResponse get(LoanNoteType type, Integer version) {

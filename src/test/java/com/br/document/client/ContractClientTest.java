@@ -60,7 +60,7 @@ class ContractClientTest {
         status = 200;
         // 명세 INT-CTR-02의 응답 필드 전부. document가 받지 않는 필드도 넣는다
         body = """
-                {"isParty":true,"role":"BORROWER","status":"SIGNING","disbursed":false}""";
+                {"isParty":true,"role":"BORROWER","status":"SIGNING","disbursed":false,"docHash":"3f0c"}""";
         delayMillis = 0;
     }
 
@@ -70,16 +70,16 @@ class ContractClientTest {
     }
 
     @Test
-    void 서비스_토큰을_실어_부르고_당사자와_계약_상태를_받는다() {
-        assertThat(contractClient.getParty(42L, 7L)).isEqualTo(new PartyResponse(true, "SIGNING"));
+    void 서비스_토큰을_실어_부르고_당사자와_원문_지문을_받는다() {
+        assertThat(contractClient.getParty(42L, 7L)).isEqualTo(new PartyResponse(true, "3f0c"));
         assertThat(uri).isEqualTo("/internal/contracts/42/parties?userId=7");
         assertThat(token).isEqualTo("test-service-token");
     }
 
     @Test
-    void 당사자가_아니면_상태_없이_false를_받는다() {
+    void 당사자가_아니면_지문_없이_false를_받는다() {
         body = """
-                {"isParty":false,"role":null,"status":null,"disbursed":false}""";
+                {"isParty":false,"role":null,"status":null,"disbursed":false,"docHash":null}""";
 
         assertThat(contractClient.getParty(42L, 7L)).isEqualTo(new PartyResponse(false, null));
     }
@@ -89,7 +89,7 @@ class ContractClientTest {
         body = """
                 {"isParty":true,"role":"LENDER","status":"BRAND_NEW","disbursed":false}""";
 
-        assertThat(contractClient.getParty(42L, 7L).status()).isEqualTo("BRAND_NEW");
+        assertThat(contractClient.getParty(42L, 7L).isParty()).isTrue();
     }
 
     @Test

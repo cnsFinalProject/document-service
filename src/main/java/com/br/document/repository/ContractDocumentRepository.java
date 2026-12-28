@@ -10,6 +10,6 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
     /** 이 제안으로 이미 만든 문서. DB가 (종류, 제안)을 유일하게 지켜서 많아야 하나다. offerId가 null이면 여러 개가 걸려 예외가 나므로 넣지 않는다 */
     Optional<ContractDocument> findByKindAndOfferId(DocumentKind kind, Long offerId);
 
-    /** 이 계약의 가장 나중 문서. 변경 합의로 새 차용증을 만들면 같은 종류가 여러 개다 */
-    Optional<ContractDocument> findFirstByContractIdAndKindOrderByIdDesc(Long contractId, DocumentKind kind);
+    /** 이 계약에서 지문이 같은 문서. 문서번호가 PDF에 찍히고 유일해서 많아야 하나다 */
+    Optional<ContractDocument> findByContractIdAndKindAndSha256(Long contractId, DocumentKind kind, String sha256);
 }
