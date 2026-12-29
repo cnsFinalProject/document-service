@@ -9,6 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.br.common.client.InternalApiException;
+import com.br.common.client.RemoteErrorCode;
 import com.br.document.SiloConfiguration;
 import com.br.document.TestcontainersConfiguration;
 import com.br.document.client.ContractClient;
@@ -22,6 +24,7 @@ import com.br.document.repository.ContractDocumentRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -128,6 +132,26 @@ class UnsignedDocumentServiceTest {
     }
 
     @Test
+    void contract에서_이미_지워진_약속은_끝난_것으로_보고_다른_오류면_지우지_않는다() {
+        ContractDocument gone = save(51L, DocumentKind.ORIGINAL, TODAY);
+        ContractDocument goneAndMissed = createdHoursAgo(save(52L, DocumentKind.ORIGINAL, null), 25);
+        ContractDocument refused = save(53L, DocumentKind.ORIGINAL, TODAY);
+        when(contractClient.getParty(51L, LENDER_ID)).thenThrow(remoteError("CONTRACT_NOT_FOUND"));
+        when(contractClient.getParty(52L, LENDER_ID)).thenThrow(remoteError("CONTRACT_NOT_FOUND"));
+        when(contractClient.getParty(53L, LENDER_ID)).thenThrow(remoteError("NOT_FOUND"));
+
+        service.purge();
+
+        assertThat(repository.findAll()).extracting(ContractDocument::getId)
+                .containsExactlyInAnyOrder(goneAndMissed.getId(), refused.getId());
+        assertThat(versions(gone)).isZero();
+        assertThat(purgeDate(goneAndMissed)).isEqualTo(TODAY.plusDays(30));
+        assertThat(versions(goneAndMissed)).isOne();
+        assertThat(purgeDate(refused)).isEqualTo(TODAY);
+        assertThat(versions(refused)).isOne();
+    }
+
+    @Test
     void 실패한_약속은_그대로_두고_다음_차례에_지우며_나머지는_계속_지운다(CapturedOutput output) {
         ContractDocument s3Down = save(41L, DocumentKind.ORIGINAL, TODAY);
         ContractDocument contractDown = save(42L, DocumentKind.ORIGINAL, TODAY);
@@ -150,6 +174,10 @@ class UnsignedDocumentServiceTest {
 
         assertThat(repository.findAll()).extracting(ContractDocument::getId).containsExactly(contractDown.getId());
         assertThat(versions(s3Down)).isZero();
+    }
+
+    private static InternalApiException remoteError(String code) {
+        return new InternalApiException(new RemoteErrorCode(code, HttpStatus.NOT_FOUND, "없음"), Map.of());
     }
 
     private static PartyResponse party(String status) {

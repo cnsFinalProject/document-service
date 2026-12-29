@@ -1,5 +1,6 @@
 package com.br.document.service;
 
+import com.br.common.client.InternalApiException;
 import com.br.common.event.ProcessedEvents;
 import com.br.common.persistence.Auditor;
 import com.br.document.client.ContractClient;
@@ -79,8 +80,16 @@ public class UnsignedDocumentService {
         log.info("체결되지 않은 원문을 지움 contractId={}", contractId);
     }
 
+    /** 끝난 약속은 30일 뒤 contract에서도 지워진다. 원문은 contract가 요청해야 생기므로, 없는 계약이면 끝나서 지워진 약속이다 */
     private boolean isEnded(Target target) {
-        return contractClient.getParty(target.getContractId(), target.getLenderId()).isEnded();
+        try {
+            return contractClient.getParty(target.getContractId(), target.getLenderId()).isEnded();
+        } catch (InternalApiException e) {
+            if (e.is("CONTRACT_NOT_FOUND")) {
+                return true;
+            }
+            throw e;
+        }
     }
 
     /** 한 약속이 실패해도 나머지는 계속한다. 실패한 약속은 행이 그대로라 다음 차례에 다시 한다 */
