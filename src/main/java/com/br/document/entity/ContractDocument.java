@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -18,7 +19,7 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * 계약문서기본(tb_ctrt_doc_m). 문서의 위치와 지문이고, 파일은 S3에 있다. 컬럼의 뜻과 CHECK 제약은 V2__init.sql 머리말에 있다.
- * 3.4.2.1(최초 차용증 원문)에 필요한 컬럼만 매핑했다. 근거 변경 요청, 회차, 재시도, 보관 기한 컬럼은 그 기능을 만들 때 더한다.
+ * 3.4.2.1(최초 차용증 원문)에 필요한 컬럼만 매핑했다. 근거 변경 요청, 회차, 재시도 컬럼은 그 기능을 만들 때 더한다.
  */
 @Entity
 @Table(name = "tb_ctrt_doc_m")
@@ -71,6 +72,10 @@ public class ContractDocument extends BaseTimeEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "doc_cn")
     private DocumentContent content;
+
+    /** 이날(한국 날짜)부터 지운다. 협상이 끝난 약속의 원문에만 있다 */
+    @Column(name = "kpng_end_ymd")
+    private LocalDate purgeDate;
 
     @Builder
     private ContractDocument(String docNo, Long contractId, Long lenderId, Long borrowerId, DocumentKind kind,
