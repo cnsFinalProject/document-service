@@ -1,5 +1,7 @@
 package com.br.document.service;
 
+import static com.br.document.service.PdfTestSupport.assertInsideRightMargin;
+import static com.br.document.service.PdfTestSupport.pages;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.br.document.dto.OriginalDocumentRequest;
@@ -10,15 +12,9 @@ import com.br.document.dto.OriginalDocumentRequest.Terms;
 import com.br.document.entity.DocumentKind;
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -114,19 +110,8 @@ class LoanNotePdfTest {
     void 띄어쓰기_없는_긴_이름이_와도_옆_칸이_쪼개지거나_여백을_넘지_않는다() throws IOException {
         byte[] pdf = pdf("가".repeat(50), installments(1));
 
-        assertThat(read(pdf).getFirst()).contains("1998년 4월 12일", "010-0000-1111", "휴대폰 본인인증 완료");
-        List<Float> rightEnds = new ArrayList<>();
-        try (PDDocument document = Loader.loadPDF(pdf)) {
-            new PDFTextStripper() {
-                @Override
-                protected void processTextPosition(TextPosition text) {
-                    rightEnds.add(text.getXDirAdj() + text.getWidthDirAdj());
-                }
-            }.getText(document);
-        }
-        float pageWidth = PDRectangle.A4.getWidth();
-        float margin = 20 / 25.4f * 72;
-        assertThat(rightEnds).isNotEmpty().allMatch(x -> x <= pageWidth - margin + 0.5f);
+        assertThat(pages(pdf).getFirst()).contains("1998년 4월 12일", "010-0000-1111", "휴대폰 본인인증 완료");
+        assertInsideRightMargin(pdf);
     }
 
     private static List<Installment> installments(int count) {
@@ -146,20 +131,6 @@ class LoanNotePdfTest {
     }
 
     private List<String> render(List<Installment> installments) throws IOException {
-        return read(pdf("박도윤", installments));
-    }
-
-    private static List<String> read(byte[] pdf) throws IOException {
-        try (PDDocument document = Loader.loadPDF(pdf)) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            stripper.setSortByPosition(true);
-            List<String> pages = new ArrayList<>();
-            for (int page = 1; page <= document.getNumberOfPages(); page++) {
-                stripper.setStartPage(page);
-                stripper.setEndPage(page);
-                pages.add(stripper.getText(document));
-            }
-            return pages;
-        }
+        return pages(pdf("박도윤", installments));
     }
 }

@@ -36,7 +36,7 @@ record LoanNote(
                 List.of(
                         new Article(1, "차용금과 지급", List.of(
                                 "1. 채권자는 채무자에게 금 %s 원정(₩%s)을 빌려주고, 채무자는 이를 빌린다."
-                                        .formatted(LoanNoteModel.inKorean(amount), LoanNoteModel.withComma(amount)),
+                                        .formatted(DocumentText.inKorean(amount), DocumentText.withComma(amount)),
                                 "2. 이 계약의 이자는 없다.",
                                 "3. 채권자는 계약일부터 24시간 안에 바로바로 앱의 송금 기능으로 위 금액을 채무자 본인 명의의 주계좌로 보낸다. 위 금액이 채무자의 주계좌에 입금된 날을 차용일로 한다.")),
                         new Article(2, "변제 방법", List.of(

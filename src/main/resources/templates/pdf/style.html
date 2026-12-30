@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!-- 차용증과 증빙 문서가 함께 쓰는 모양. 양식의 head에서 th:replace="~{pdf/style :: common}"으로 넣는다 -->
+<head>
+    <style th:fragment="common">
+        @page {
+            size: A4; margin: 20mm;
+            @bottom-left { content: element(docNo); }
+            @bottom-right { content: counter(page) "/" counter(pages); font-family: NanumMyeongjo; font-size: 9pt; }
+        }
+        body { font-family: NanumMyeongjo; font-size: 11pt; line-height: 1.6; margin: 0; }
+        p { margin: 0 0 1.5mm 0; }
+        h1 { font-size: 22pt; text-align: center; margin: 4mm 0 0 0; }
+        h2 { font-size: 11pt; margin: 5mm 0 1.5mm 0; page-break-after: avoid; }
+        /* 칸 너비는 표마다 th에 적고 긴 이름은 칸 안에서 나눈다. 너비가 없으면 긴 이름에 밀려 다른 칸이 여러 줄로 쪼개진다 */
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 0.5pt solid #000; padding: 1mm 2mm; text-align: left; font-size: 10pt; word-wrap: break-word; }
+        tr { page-break-inside: avoid; }
+        .footer { position: running(docNo); font-size: 9pt; }
+        .doc-no { text-align: right; font-size: 10pt; }
+        .confirm { margin-top: 8mm; page-break-inside: avoid; }
+    </style>
+</head>
+</html>

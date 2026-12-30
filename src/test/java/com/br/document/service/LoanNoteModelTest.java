@@ -55,24 +55,4 @@ class LoanNoteModelTest {
     void 전화번호는_가운데를_가린다(String phone, String masked) {
         assertThat(LoanNote.maskPhone(phone)).isEqualTo(masked);
     }
-
-    @ParameterizedTest
-    @CsvSource({
-            "1, 일",
-            "10, 일십",
-            "9999, 구천구백구십구",
-            "10000, 일만",
-            "10001, 일만 일",
-            "100000, 일십만",
-            "300000, 삼십만",
-            "1010000, 일백일만",
-            "1110000, 일백일십일만",
-            "1234567, 일백이십삼만 사천오백육십칠",
-            "10000000, 일천만",
-            "100000000, 일억",
-            "100010000, 일억 일만"
-    })
-    void 금액을_한글로_적을_때_일을_모두_적고_만_단위에서_띄어_쓴다(long amount, String korean) {
-        assertThat(LoanNoteModel.inKorean(amount)).isEqualTo(korean);
-    }
 }
