@@ -71,7 +71,7 @@ class ContractClientTest {
 
     @Test
     void 서비스_토큰을_실어_부르고_당사자와_원문_지문을_받는다() {
-        assertThat(contractClient.getParty(42L, 7L)).isEqualTo(new PartyResponse(true, "3f0c"));
+        assertThat(contractClient.getParty(42L, 7L)).isEqualTo(new PartyResponse(true, "SIGNING", "3f0c"));
         assertThat(uri).isEqualTo("/internal/contracts/42/parties?userId=7");
         assertThat(token).isEqualTo("test-service-token");
     }
@@ -81,7 +81,7 @@ class ContractClientTest {
         body = """
                 {"isParty":false,"role":null,"status":null,"disbursed":false,"docHash":null}""";
 
-        assertThat(contractClient.getParty(42L, 7L)).isEqualTo(new PartyResponse(false, null));
+        assertThat(contractClient.getParty(42L, 7L)).isEqualTo(new PartyResponse(false, null, null));
     }
 
     @Test

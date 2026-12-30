@@ -175,7 +175,7 @@ class DocumentQueryServiceTest {
     }
 
     private void contractAnswers(boolean isParty, String docHash) {
-        when(contractClient.getParty(CONTRACT_ID, USER_ID)).thenReturn(new PartyResponse(isParty, docHash));
+        when(contractClient.getParty(CONTRACT_ID, USER_ID)).thenReturn(new PartyResponse(isParty, null, docHash));
     }
 
     private ContractDocumentResponse get(LoanNoteType type, Integer version) {

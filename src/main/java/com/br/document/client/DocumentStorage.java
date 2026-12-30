@@ -67,6 +67,27 @@ public class DocumentStorage {
         return new PresignedUrl(presigned.url().toString(), presigned.expiration().truncatedTo(ChronoUnit.SECONDS));
     }
 
+    /**
+     * 체결되지 않은 약속의 원문과 서명 그림을 모두 지운다. 문서 행이 가리키지 않는 파일(저장하다 실패한 것 등)까지 지우려고 폴더째 지운다.
+     * 중간에 실패하면 다시 부른다. 이미 지운 파일은 목록에 나오지 않는다.
+     */
+    public void deleteUnsigned(Long contractId) {
+        deleteAll(properties.bucket(), "contracts/%d/original/".formatted(contractId));
+        deleteAll(properties.signatureBucket(), "contracts/%d/".formatted(contractId));
+    }
+
+    /** 버전 ID를 주지 않으면 지웠다는 표시만 생기고 파일은 남는다. 그 표시도 함께 지운다 */
+    private void deleteAll(String bucket, String prefix) {
+        s3Client.listObjectVersionsPaginator(request -> request.bucket(bucket).prefix(prefix)).forEach(page -> {
+            page.versions().forEach(version -> delete(bucket, version.key(), version.versionId()));
+            page.deleteMarkers().forEach(marker -> delete(bucket, marker.key(), marker.versionId()));
+        });
+    }
+
+    private void delete(String bucket, String key, String versionId) {
+        s3Client.deleteObject(request -> request.bucket(bucket).key(key).versionId(versionId));
+    }
+
     private static byte[] sha256(byte[] bytes) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(bytes);
