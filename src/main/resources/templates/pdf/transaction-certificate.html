@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!-- 거래 내역 증명서. 값은 TransactionCertificateModel에서 글자로 다 만들어 온다. 태그는 <br/>처럼 꼭 닫는다 -->
+<head>
+    <title>거래 내역 증명서</title>
+    <style th:replace="~{pdf/style :: common}"></style>
+    <style>
+        /* 송금이 많아 다음 쪽으로 넘어가면 머리 줄을 다시 찍는다 */
+        .transfers { -fs-table-paginate: paginate; }
+        .transfers th, .transfers td { font-size: 9pt; padding: 1mm 1.5mm; }
+        .transfers .money { text-align: right; }
+        /* 합계와 확인 문구가 쪽 사이에서 갈리지 않게 한다 */
+        .closing { page-break-inside: avoid; }
+        /* 마지막 문단의 아래 여백만 넘쳐도 빈 쪽이 하나 더 생긴다 */
+        .issuer { text-align: center; margin: 7mm 0 0 0; }
+    </style>
+</head>
+<body>
+<div class="footer">발급 [[${certificate.issuedAt}]] · 바로바로 · 증명서 번호 [[${certificate.docNo}]]</div>
+
+<h1>거 래 내 역 증 명 서</h1>
+<p class="doc-no">증명서 번호 [[${certificate.docNo}]]</p>
+
+<table>
+    <tr><th style="width: 30%">대상 약속</th><td style="width: 70%" th:text="${certificate.targetContract}"></td></tr>
+    <tr><th>채권자(빌려준 사람)</th><td th:text="${certificate.lenderName}"></td></tr>
+    <tr><th>채무자(빌린 사람)</th><td th:text="${certificate.borrowerName}"></td></tr>
+</table>
+
+<h2>송금 내역</h2>
+<table class="transfers">
+    <thead>
+    <tr>
+        <th style="width: 14%">구분</th><th style="width: 22%">보낸 사람<br/>→ 받은 사람</th><th style="width: 15%" class="money">금액</th>
+        <th style="width: 22%">출금 일시<br/>입금 일시</th><th style="width: 27%">출금 거래번호<br/>입금 거래번호</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="t : ${certificate.transfers}">
+        <td th:text="${t.title}"></td>
+        <td>[[${t.fromName}]]<br/>→ [[${t.toName}]]</td>
+        <td class="money" th:text="${t.amount}"></td>
+        <td>[[${t.withdrawnAt}]]<br/>[[${t.depositedAt}]]</td>
+        <td>[[${t.withdrawTranId}]]<br/>[[${t.depositTranId}]]</td>
+    </tr>
+    </tbody>
+</table>
+
+<div class="closing">
+    <h2>합계</h2>
+    <table>
+        <tr><th style="width: 30%">대여 금액</th><td style="width: 70%" th:text="${certificate.disbursedTotal}"></td></tr>
+        <tr><th>변제 합계</th><td th:text="${certificate.repaidTotal}"></td></tr>
+        <tr><th>남은 금액</th><td th:text="${certificate.remaining}"></td></tr>
+        <tr><th>수수료</th><td>0원</td></tr>
+    </table>
+    <p class="confirm">바로바로의 이체 기록상 위와 같이 송금되었음을 확인합니다. 송금은 바로바로를 거쳐 채권자와 채무자 본인 명의의 주계좌 사이에서 이루어졌습니다. 각자의 은행 거래내역에는 상대방이 바로바로로 표시됩니다.</p>
+    <p class="issuer">[[${certificate.issuedDate}]]<br/>바로바로</p>
+</div>
+</body>
+</html>
