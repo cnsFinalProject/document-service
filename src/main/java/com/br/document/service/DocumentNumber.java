@@ -20,6 +20,11 @@ final class DocumentNumber {
         return matcher.group(1);
     }
 
+    /** L-20261119-0042-3 → P-20261119-0042 */
+    static String payoffConfirmation(String contractNo) {
+        return "P" + promise(contractNo).substring(1);
+    }
+
     /** L-20261119-0042-3 → H-20261119-0042 */
     static String transactionCertificate(String contractNo) {
         return "H" + promise(contractNo).substring(1);
