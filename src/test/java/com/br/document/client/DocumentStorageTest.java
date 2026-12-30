@@ -140,6 +140,38 @@ class DocumentStorageTest {
         assertThatThrownBy(() -> get(again)).isInstanceOf(S3Exception.class);
     }
 
+    @Test
+    void 약속의_원문과_서명_그림을_모든_버전까지_지우고_다른_파일은_남긴다() {
+        documentStorage.put("contracts/4/original/TEST-6.pdf", bytes("first"), PDF);
+        documentStorage.put("contracts/4/original/TEST-6.pdf", bytes("second"), PDF);
+        documentStorage.put("contracts/4/original/TEST-7.pdf", bytes("other number"), PDF);
+        documentStorage.putSignatureImage("contracts/4/v1/11.png", bytes("signature"));
+        // 버전 없이 지운 흔적(삭제 표시)도 남기지 않는다
+        s3Client.deleteObject(request -> request.bucket(properties.bucket()).key("contracts/4/original/TEST-7.pdf"));
+        StoredFile signed = documentStorage.put("contracts/4/signed/TEST-6.pdf", bytes("signed"), PDF);
+        StoredFile otherContract = documentStorage.put("contracts/42/original/TEST-8.pdf", bytes("other"), PDF);
+        StoredFile otherSignature = documentStorage.putSignatureImage("contracts/42/v1/11.png", bytes("other"));
+
+        documentStorage.deleteUnsigned(4L);
+
+        assertThat(versionsAndMarkers(properties.bucket(), "contracts/4/original/")).isZero();
+        assertThat(versionsAndMarkers(properties.signatureBucket(), "contracts/4/")).isZero();
+        assertThat(get(signed).asByteArray()).isEqualTo(bytes("signed"));
+        assertThat(get(otherContract).asByteArray()).isEqualTo(bytes("other"));
+        assertThat(versionsAndMarkers(properties.signatureBucket(), otherSignature.key())).isOne();
+    }
+
+    @Test
+    void 지울_파일이_없어도_오류가_아니다() {
+        documentStorage.deleteUnsigned(999L);
+        documentStorage.deleteUnsigned(999L);
+    }
+
+    private int versionsAndMarkers(String bucket, String prefix) {
+        var listed = s3Client.listObjectVersions(request -> request.bucket(bucket).prefix(prefix));
+        return listed.versions().size() + listed.deleteMarkers().size();
+    }
+
     private ResponseBytes<GetObjectResponse> get(StoredFile stored) {
         return s3Client.getObjectAsBytes(request -> request
                 .bucket(properties.bucket())
