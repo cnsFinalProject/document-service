@@ -38,7 +38,8 @@ class PayoffConfirmationModelTest {
                                 new PayoffConfirmationModel.Installment(
                                         "2-1", "2027년 2월 28일", "200,000", "R-20261119-0042-2-1")),
                         "300,000",
-                        "2027-02-28 09:30:40"));
+                        "2027-03-01 00:00:40",
+                        "2027년 3월 1일"));
     }
 
     @Test
@@ -59,6 +60,6 @@ class PayoffConfirmationModelTest {
     private static PayoffConfirmation confirmation(String lastContractNo, long principal, long paidTotal) {
         return new PayoffConfirmation(
                 lastContractNo, "박도윤", "이하린", DISBURSED, PAID_OFF,
-                principal, paidTotal, INSTALLMENTS, Instant.parse("2027-02-28T00:30:40Z"));
+                principal, paidTotal, INSTALLMENTS, Instant.parse("2027-02-28T15:00:40Z"));
     }
 }

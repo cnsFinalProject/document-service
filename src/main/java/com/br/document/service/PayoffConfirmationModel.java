@@ -16,7 +16,8 @@ record PayoffConfirmationModel(
         String paidTotal,
         List<Installment> installments,
         String installmentTotal,
-        String issuedAt
+        String issuedAt,
+        String issuedDate
 ) {
 
     record Installment(String label, String paidDate, String amount, String receiptDocNo) {
@@ -39,7 +40,8 @@ record PayoffConfirmationModel(
                                 DocumentText.withComma(i.amount()), DocumentNumber.receipt(lastContractNo, i.label())))
                         .toList(),
                 DocumentText.withComma(c.paidTotal()),
-                DocumentText.dateTime(c.issuedAt()));
+                DocumentText.dateTime(c.issuedAt()),
+                DocumentText.date(c.issuedAt()));
     }
 
     private static String won(long amount) {
