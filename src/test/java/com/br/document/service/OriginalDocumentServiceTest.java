@@ -34,9 +34,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -309,11 +306,7 @@ class OriginalDocumentServiceTest {
     private String pdfText(ContractDocument document) throws Exception {
         byte[] pdf = s3Client.getObjectAsBytes(get -> get.bucket(properties.bucket())
                 .key(document.getS3Key()).versionId(document.getS3VersionId())).asByteArray();
-        try (PDDocument opened = Loader.loadPDF(pdf)) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            stripper.setSortByPosition(true);
-            return stripper.getText(opened);
-        }
+        return String.join("", PdfTestSupport.pages(pdf));
     }
 
     /** PDF는 줄이 바뀌는 자리가 달라 빈칸을 빼고 비교한다 */
