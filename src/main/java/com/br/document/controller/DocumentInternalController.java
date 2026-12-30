@@ -29,7 +29,8 @@ public class DocumentInternalController {
     private final SignatureImageService signatureImageService;
 
     @Operation(summary = "INT-DOC-01 / F-CTR-17, F-CTR-28 차용증 원문 만들기",
-            description = "새로 만들면 201, 같은 제안으로 만든 원문이 있으면 200과 그 지문을 준다")
+            description = "새로 만들면 201, 같은 제안으로 만든 원문이 있으면 200과 그 지문을 준다. "
+                    + "앞 제안의 원문이 있으면 새 제안의 것으로 바꾸고 201")
     @PostMapping("/documents")
     public ResponseEntity<OriginalDocumentResponse> createOriginal(@Valid @RequestBody OriginalDocumentRequest request) {
         OriginalDocumentService.Result result = originalDocumentService.create(request);

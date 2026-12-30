@@ -155,22 +155,12 @@ class OriginalDocumentServiceTest {
 
     @Test
     void 두_요청이_겹쳐도_원문은_하나이고_둘_다_같은_지문을_받는다() {
-        // 둘 다 「없음」을 읽고 S3에 넣은 뒤에야 저장으로 넘어가게 해서 반드시 겹치게 한다
-        CyclicBarrier bothStored = new CyclicBarrier(2);
-        doAnswer(call -> {
-            Object file = call.callRealMethod();
-            bothStored.await(20, TimeUnit.SECONDS);
-            return file;
-        }).when(storage).put(any(), any(), any());
-        OriginalDocumentRequest request = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        List<Result> results = createTogether(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
 
-        CompletableFuture<Result> a = CompletableFuture.supplyAsync(() -> service.create(request));
-        CompletableFuture<Result> b = CompletableFuture.supplyAsync(() -> service.create(request));
-
-        assertThat(List.of(a.join().created(), b.join().created())).containsExactlyInAnyOrder(true, false);
-        assertThat(a.join().document()).isEqualTo(b.join().document());
+        assertThat(results).extracting(Result::created).containsExactlyInAnyOrder(true, false);
+        assertThat(results.get(0).document()).isEqualTo(results.get(1).document());
         assertThat(repository.findAll()).singleElement()
-                .extracting(ContractDocument::getSha256).isEqualTo(a.join().document().docHash());
+                .extracting(ContractDocument::getSha256).isEqualTo(results.getFirst().document().docHash());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -219,11 +209,76 @@ class OriginalDocumentServiceTest {
     }
 
     @Test
-    void 다른_제안과_문서번호가_겹치면_오류를_숨기지_않는다() {
+    void 조건을_바꿔_다시_합의하면_같은_행을_새_제안의_원문으로_바꾼다() throws Exception {
+        Result first = service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+        OriginalDocumentRequest changed = oneTimeRequest(8L);
+
+        Result second = service.create(changed);
+
+        assertThat(second.created()).isTrue();
+        assertThat(second.document().documentId()).isEqualTo(first.document().documentId());
+        assertThat(second.document().contractNo()).isEqualTo(DOC_NO);
+        assertThat(second.document().docHash()).isNotEqualTo(first.document().docHash());
+
+        ContractDocument saved = repository.findAll().getFirst();
+        assertThat(repository.count()).isOne();
+        assertThat(saved.getOfferId()).isEqualTo(8L);
+        assertThat(saved.getSha256()).isEqualTo(second.document().docHash());
+        assertThat(saved.getContent()).isEqualTo(LoanNote.from(changed).toContent(1));
+        assertThat(saved.getUpdatedBy()).startsWith("SVC:");
+        // 행이 가리키는 파일도 새 원문이다
+        assertThat(squeeze(pdfText(saved))).contains("2027년1월31일").doesNotContain("2026년12월31일");
+
+        // 새 제안으로 다시 부르면 바꾼 원문을 그대로 준다
+        assertThat(service.create(changed)).isEqualTo(new Result(false, second.document()));
+    }
+
+    @Test
+    void 늦게_도착한_옛_제안은_거절하고_새_원문은_그대로다() {
+        Result newer = service.create(request(42L, DOC_NO, 8L, 11L, 12L, 5_000L));
+
+        assertThatThrownBy(() -> service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(repository.findAll()).singleElement().satisfies(saved -> {
+            assertThat(saved.getOfferId()).isEqualTo(8L);
+            assertThat(saved.getSha256()).isEqualTo(newer.document().docHash());
+        });
+    }
+
+    @Test
+    void 바꾸는_요청이_겹쳐도_둘_다_같은_지문을_받는다() {
         service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+        List<Result> results = createTogether(request(42L, DOC_NO, 8L, 11L, 12L, 5_000L));
+
+        assertThat(results).extracting(Result::created).containsExactlyInAnyOrder(true, false);
+        assertThat(results.get(0).document()).isEqualTo(results.get(1).document());
+        assertThat(repository.findAll()).singleElement()
+                .extracting(ContractDocument::getSha256).isEqualTo(results.getFirst().document().docHash());
+    }
+
+    @Test
+    void 체결된_서명본은_새_제안이_와도_바꾸지_않는다() {
+        Result first = service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+        jdbc.update("update tb_ctrt_doc_m set doc_type_cd = 'SIGNED'");
 
         assertThatThrownBy(() -> service.create(request(42L, DOC_NO, 8L, 11L, 12L, 5_000L)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(repository.findAll()).singleElement()
+                .extracting(ContractDocument::getSha256).isEqualTo(first.document().docHash());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"약속, 43, 11, 12", "빌려준 사람, 42, 13, 12", "빌린 사람, 42, 11, 13", "뒤바뀐 두 사람, 42, 12, 11"})
+    void 새_제안이라도_약속이나_당사자가_다르면_바꾸지_않고_오류를_낸다(String field, long contractId, long lender, long borrower) {
+        Result first = service.create(request(42L, DOC_NO, 7L, 11L, 12L, 5_000L));
+
+        assertThatThrownBy(() -> service.create(request(contractId, DOC_NO, 8L, lender, borrower, 5_000L)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(repository.findAll()).singleElement()
+                .extracting(ContractDocument::getSha256).isEqualTo(first.document().docHash());
     }
 
     @Test
@@ -235,6 +290,20 @@ class OriginalDocumentServiceTest {
         assertThat(repository.count()).isZero();
 
         assertThat(service.create(request).created()).isTrue();
+    }
+
+    /** 둘 다 「없음」을 읽고 S3에 넣은 뒤에야 저장으로 넘어가게 해서 반드시 겹치게 한다 */
+    private List<Result> createTogether(OriginalDocumentRequest request) {
+        CyclicBarrier bothStored = new CyclicBarrier(2);
+        doAnswer(call -> {
+            Object file = call.callRealMethod();
+            bothStored.await(20, TimeUnit.SECONDS);
+            return file;
+        }).when(storage).put(any(), any(), any());
+
+        CompletableFuture<Result> a = CompletableFuture.supplyAsync(() -> service.create(request));
+        CompletableFuture<Result> b = CompletableFuture.supplyAsync(() -> service.create(request));
+        return List.of(a.join(), b.join());
     }
 
     private String pdfText(ContractDocument document) throws Exception {
@@ -250,6 +319,13 @@ class OriginalDocumentServiceTest {
     /** PDF는 줄이 바뀌는 자리가 달라 빈칸을 빼고 비교한다 */
     private static String squeeze(String text) {
         return text.replaceAll("\\s+", "");
+    }
+
+    /** 원금 10,000원을 2027-01-31에 한 번에 갚는다 */
+    private static OriginalDocumentRequest oneTimeRequest(long offerId) {
+        return new OriginalDocumentRequest(42L, DOC_NO, 1, DocumentKind.ORIGINAL, offerId,
+                request(42L, DOC_NO, offerId, 11L, 12L, 5_000L).parties(),
+                new Terms(10_000L, List.of(new Installment("1", LocalDate.of(2027, 1, 31), 10_000L))));
     }
 
     /** 원금은 10,000원이고 첫 회차는 5,000원이다 */

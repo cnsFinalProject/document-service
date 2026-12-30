@@ -2,6 +2,7 @@ package com.br.document.service;
 
 import com.br.common.error.BusinessException;
 import com.br.common.error.CommonErrorCode;
+import com.br.common.persistence.Auditor;
 import com.br.document.client.DocumentStorage;
 import com.br.document.client.StoredFile;
 import com.br.document.dto.OriginalDocumentRequest;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 서명 전 차용증(원문)을 만든다(INT-DOC-01). 제안 하나에 원문은 하나다. PDF는 다시 만들면 지문이 달라지므로 처음 것을 계속 돌려준다.
+ * 조건을 바꿔 다시 합의하면 문서번호가 같으므로, 앞 제안의 원문을 새 제안의 것으로 바꾼다.
  * PDF 만들기와 S3 저장이 DB 연결을 잡지 않도록 @Transactional을 붙이지 않는다. 트랜잭션 안에서 부르지도 않는다.
  */
 @Slf4j
@@ -49,13 +51,21 @@ public class OriginalDocumentService {
 
         byte[] pdf = pdfRenderer.render("pdf/loan-note", Map.of("note", LoanNoteModel.from(note)));
         StoredFile file = storage.put(s3Key(request), pdf, "application/pdf");
+        ContractDocument next = toDocument(request, file, content);
+        if (repository.replaceOriginal(next, Auditor.current()) == 1) {
+            ContractDocument replaced = find(request).orElseThrow();
+            log.info("원문을 새 제안의 것으로 바꿈 documentId={} contractId={} offerId={}",
+                    replaced.getId(), replaced.getContractId(), replaced.getOfferId());
+            return new Result(true, toResponse(replaced, request));
+        }
         try {
-            ContractDocument saved = repository.save(toDocument(request, file, content));
+            ContractDocument saved = repository.save(next);
             log.info("원문을 만듦 documentId={} contractId={} offerId={}",
                     saved.getId(), saved.getContractId(), saved.getOfferId());
             return new Result(true, toResponse(saved, request));
         } catch (DataIntegrityViolationException e) {
-            // 조회와 저장 사이에 같은 제안의 원문이 먼저 저장됐다. 그런 원문이 없으면 다른 문제이므로 그대로 던진다
+            // 조회와 저장 사이에 같은 제안의 원문이 먼저 저장됐다. 그런 원문이 없으면 그대로 던진다.
+            // 늦게 도착한 옛 제안이 새 제안의 원문과 문서번호가 겹친 때도 여기서 거절된다
             ContractDocument first = find(request).orElseThrow(() -> e);
             log.info("먼저 저장된 원문을 돌려줌 documentId={} offerId={}", first.getId(), first.getOfferId());
             return reuse(first, request, content);
