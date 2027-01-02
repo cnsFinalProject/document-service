@@ -19,13 +19,13 @@ import com.br.document.dto.ContractDocumentResponse;
 import com.br.document.dto.LoanNoteType;
 import com.br.document.dto.OriginalDocumentRequest;
 import com.br.document.dto.OriginalDocumentRequest.Installment;
+import com.br.document.dto.OriginalDocumentRequest.Kind;
 import com.br.document.dto.OriginalDocumentRequest.Parties;
 import com.br.document.dto.OriginalDocumentRequest.Party;
 import com.br.document.dto.OriginalDocumentRequest.Terms;
 import com.br.document.dto.OriginalDocumentResponse;
 import com.br.document.dto.PartyResponse;
 import com.br.document.entity.DocumentContent;
-import com.br.document.entity.DocumentKind;
 import com.br.document.entity.DocumentStatus;
 import com.br.document.repository.ContractDocumentRepository;
 import java.net.URI;
@@ -191,7 +191,7 @@ class DocumentQueryServiceTest {
 
     private OriginalDocumentResponse create(long contractId, String docNo, long offerId) {
         return originalDocumentService.create(new OriginalDocumentRequest(contractId, docNo, 1,
-                DocumentKind.ORIGINAL, offerId,
+                Kind.ORIGINAL, offerId, null, null,
                 new Parties(
                         new Party(USER_ID, "박도윤", LocalDate.of(1998, 4, 12), "010-0000-1111"),
                         new Party(12L, "이하린", LocalDate.of(2001, 9, 3), "010-0000-2222")),

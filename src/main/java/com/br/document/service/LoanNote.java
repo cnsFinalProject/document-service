@@ -19,7 +19,8 @@ record LoanNote(
         String preamble,
         List<Article> articles,
         List<String> notes,
-        String contractDateNote
+        String contractDateNote,
+        String replacesContractNo
 ) {
 
     /** @param clauses 조 안의 항. 번호까지 적은 글이다 */
@@ -27,18 +28,13 @@ record LoanNote(
     }
 
     static LoanNote from(OriginalDocumentRequest request) {
-        long amount = request.terms().amount();
         return new LoanNote(
                 request.contractNo(),
                 request.parties(),
                 request.terms(),
-                "채권자와 채무자는 다음과 같이 금전소비대차계약을 체결한다.",
+                preamble(request),
                 List.of(
-                        new Article(1, "차용금과 지급", List.of(
-                                "1. 채권자는 채무자에게 금 %s 원정(₩%s)을 빌려주고, 채무자는 이를 빌린다."
-                                        .formatted(DocumentText.inKorean(amount), DocumentText.withComma(amount)),
-                                "2. 이 계약의 이자는 없다.",
-                                "3. 채권자는 계약일부터 24시간 안에 바로바로 앱의 송금 기능으로 위 금액을 채무자 본인 명의의 주계좌로 보낸다. 위 금액이 채무자의 주계좌에 입금된 날을 차용일로 한다.")),
+                        new Article(1, "차용금과 지급", loanClauses(request)),
                         new Article(2, "변제 방법", List.of(
                                 "1. 채무자는 아래 일정에 따라 바로바로 앱의 상환 기능으로 채권자 본인 명의의 주계좌에 갚는다.",
                                 "2. 채무자는 각 회차의 금액을 한 번에 갚는다.",
@@ -57,13 +53,41 @@ record LoanNote(
                         "상환일까지 갚지 않으면 지연손해금은 법이 정한 바에 따릅니다.",
                         "영수증, 완납 확인서, 거래 내역 증명서는 바로바로 앱에서 무료로 바로 발급받을 수 있습니다.",
                         "이 차용증은 공정증서가 아니므로, 이것만으로 강제집행을 할 수는 없습니다."),
-                "두 사람 서명이 모두 끝난 날");
+                "두 사람 서명이 모두 끝난 날",
+                request.replacesContractNo());
+    }
+
+    private static String preamble(OriginalDocumentRequest request) {
+        String contract = "채권자와 채무자는 다음과 같이 금전소비대차계약을 체결한다.";
+        // TODO(결정필요): 대체 문구의 확정된 글, 그리고 history의 필드가 정해지면 제6조(지금까지 거래)와 제7조(바뀐 내용)
+        return request.kind() == OriginalDocumentRequest.Kind.REPLACEMENT
+                ? "이 차용증은 문서번호 %s 차용증을 대체한다. %s".formatted(request.replacesContractNo(), contract)
+                : contract;
+    }
+
+    /** 새 차용증의 금액은 아직 갚지 않은 돈이고 이미 보냈다. 첫 차용증의 글을 그대로 쓰면 한 번 더 빌려주는 글이 된다 */
+    private static List<String> loanClauses(OriginalDocumentRequest request) {
+        long amount = request.terms().amount();
+        String korean = DocumentText.inKorean(amount);
+        String number = DocumentText.withComma(amount);
+        String noInterest = "2. 이 계약의 이자는 없다.";
+        if (request.kind() == OriginalDocumentRequest.Kind.REPLACEMENT) {
+            return List.of(
+                    "1. 이 차용증의 금액은 대체되는 차용증에서 아직 갚지 않은 금 %s 원정(₩%s)이다."
+                            .formatted(korean, number),
+                    noInterest);
+        }
+        return List.of(
+                "1. 채권자는 채무자에게 금 %s 원정(₩%s)을 빌려주고, 채무자는 이를 빌린다.".formatted(korean, number),
+                noInterest,
+                "3. 채권자는 계약일부터 24시간 안에 바로바로 앱의 송금 기능으로 위 금액을 채무자 본인 명의의 주계좌로 보낸다. 위 금액이 채무자의 주계좌에 입금된 날을 차용일로 한다.");
     }
 
     /** 문서 행에 저장할 조건과 글. 전화번호는 가린다 */
     DocumentContent toContent(int version) {
         return new DocumentContent(
                 version,
+                replacesContractNo,
                 new DocumentContent.Terms(terms.amount(), terms.installments().stream()
                         .map(i -> new DocumentContent.Installment(i.label(), i.dueDate(), i.amount()))
                         .toList()),

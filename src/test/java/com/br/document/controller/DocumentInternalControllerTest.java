@@ -13,13 +13,13 @@ import com.br.common.error.GlobalExceptionHandler;
 import com.br.common.web.ServiceTokenInterceptor;
 import com.br.document.dto.OriginalDocumentRequest;
 import com.br.document.dto.OriginalDocumentRequest.Installment;
+import com.br.document.dto.OriginalDocumentRequest.Kind;
 import com.br.document.dto.OriginalDocumentRequest.Parties;
 import com.br.document.dto.OriginalDocumentRequest.Party;
 import com.br.document.dto.OriginalDocumentRequest.Terms;
 import com.br.document.dto.OriginalDocumentResponse;
 import com.br.document.dto.SignatureImageRequest;
 import com.br.document.dto.SignatureImageResponse;
-import com.br.document.entity.DocumentKind;
 import com.br.document.service.OriginalDocumentService;
 import com.br.document.service.OriginalDocumentService.Result;
 import com.br.document.service.SignatureImageService;
@@ -55,7 +55,7 @@ class DocumentInternalControllerTest {
             """;
     /** BODY가 그대로 옮겨진 모양 */
     private static final OriginalDocumentRequest REQUEST = new OriginalDocumentRequest(
-            42L, "L-20261119-0042", 1, DocumentKind.ORIGINAL, 7L,
+            42L, "L-20261119-0042", 1, Kind.ORIGINAL, 7L, null, null,
             new Parties(
                     new Party(11L, "박도윤", LocalDate.of(1998, 4, 12), "010-0000-1111"),
                     new Party(12L, "이하린", LocalDate.of(2001, 9, 3), "010-0000-2222")),
@@ -84,6 +84,20 @@ class DocumentInternalControllerTest {
     }
 
     @Test
+    void 바뀐_차용증_요청은_변경_번호와_이전_문서번호로_받는다() throws Exception {
+        when(service.create(new OriginalDocumentRequest(42L, "L-20261119-0042-2", 2, Kind.REPLACEMENT, null, 31L,
+                "L-20261119-0042", REQUEST.parties(), REQUEST.terms()))).thenReturn(new Result(true, DOCUMENT));
+        // contract가 변경을 수락할 때 보내는 모양이다
+        String body = BODY.replace("L-20261119-0042", "L-20261119-0042-2")
+                .replace("\"version\": 1", "\"version\": 2")
+                .replace("ORIGINAL", "REPLACEMENT")
+                .replace("\"offerId\": 7", "\"changeId\": 31, \"replacesContractNo\": \"L-20261119-0042\"");
+
+        mockMvc.perform(create(body).header(ServiceTokenInterceptor.HEADER, TOKEN))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void 있던_원문이면_200() throws Exception {
         when(service.create(REQUEST)).thenReturn(new Result(false, DOCUMENT));
 
@@ -106,7 +120,7 @@ class DocumentInternalControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"REPLACEMENT", "SIGNED"})
-    void 원문이_아닌_종류는_400(String kind) throws Exception {
+    void 종류에_맞는_값이_없거나_모르는_종류면_400(String kind) throws Exception {
         mockMvc.perform(create(BODY.replace("ORIGINAL", kind)).header(ServiceTokenInterceptor.HEADER, TOKEN))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));

@@ -17,6 +17,7 @@ import com.br.document.client.DocumentStorage;
 import com.br.document.config.StorageProperties;
 import com.br.document.dto.OriginalDocumentRequest;
 import com.br.document.dto.OriginalDocumentRequest.Installment;
+import com.br.document.dto.OriginalDocumentRequest.Kind;
 import com.br.document.dto.OriginalDocumentRequest.Parties;
 import com.br.document.dto.OriginalDocumentRequest.Party;
 import com.br.document.dto.OriginalDocumentRequest.Terms;
@@ -136,7 +137,7 @@ class OriginalDocumentServiceTest {
 
         String json = jdbc.queryForObject("select doc_cn from tb_ctrt_doc_m", String.class);
         assertThat(json).contains("\"2027-01-31\"", "\"1998-04-12\"", "\"LENDER\"")
-                .doesNotContain("0000-1111", "0000-2222", "00001111", "00002222");
+                .doesNotContain("0000-1111", "0000-2222", "00001111", "00002222", "replacesContractNo");
     }
 
     @Test
@@ -181,7 +182,7 @@ class OriginalDocumentServiceTest {
         service.create(first);
         Terms oneTime = new Terms(10_000L, List.of(new Installment("1", LocalDate.of(2026, 12, 31), 10_000L)));
 
-        assertThatThrownBy(() -> service.create(new OriginalDocumentRequest(42L, DOC_NO, 2, DocumentKind.ORIGINAL, 7L,
+        assertThatThrownBy(() -> service.create(new OriginalDocumentRequest(42L, DOC_NO, 2, Kind.ORIGINAL, 7L, null, null,
                 first.parties(), oneTime)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageEndingWith("다른 값=[version, terms]");
@@ -279,6 +280,60 @@ class OriginalDocumentServiceTest {
     }
 
     @Test
+    void 바뀐_차용증은_이전_원문을_두고_새_행으로_만들고_같은_변경이면_같은_지문을_준다() throws Exception {
+        OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        Result original = service.create(first);
+        OriginalDocumentRequest replacement = replacing(first, 31L, DOC_NO);
+
+        Result created = service.create(replacement);
+        Result again = service.create(replacement);
+
+        assertThat(created.created()).isTrue();
+        assertThat(again).isEqualTo(new Result(false, created.document()));
+        assertThat(repository.findAll()).hasSize(2);
+        assertThat(service.create(first).document()).isEqualTo(original.document());
+        ContractDocument saved = repository.findById(created.document().documentId()).orElseThrow();
+        assertThat(saved.getKind()).isEqualTo(DocumentKind.ORIGINAL);
+        assertThat(saved.getOfferId()).isNull();
+        assertThat(saved.getChangeId()).isEqualTo(31L);
+        assertThat(squeeze(pdfText(saved)))
+                .contains(squeeze("문서번호 " + DOC_NO + " 차용증을 대체한다"), squeeze("아직 갚지 않은 금"))
+                .doesNotContain("24시간");
+    }
+
+    @Test
+    void 수락이_취소된_뒤_새_변경을_수락하면_남은_원문을_새_변경의_것으로_바꾼다() {
+        OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        service.create(first);
+        Result cancelled = service.create(replacing(first, 31L, DOC_NO));
+        // contract는 취소된 버전을 지우므로 다음 수락도 같은 문서번호로 온다
+        OriginalDocumentRequest next = new OriginalDocumentRequest(42L, DOC_NO + "-2", 2, Kind.REPLACEMENT,
+                null, 35L, DOC_NO, first.parties(), first.terms());
+
+        Result created = service.create(next);
+
+        assertThat(created.created()).isTrue();
+        assertThat(created.document().documentId()).isEqualTo(cancelled.document().documentId());
+        assertThat(created.document().docHash()).isNotEqualTo(cancelled.document().docHash());
+        assertThat(service.create(next)).isEqualTo(new Result(false, created.document()));
+        assertThat(repository.findAll()).extracting(ContractDocument::getChangeId)
+                .containsExactlyInAnyOrder(null, 35L);
+        // 늦게 도착한 옛 변경은 새 원문을 되돌리지 못한다
+        assertThatThrownBy(() -> service.create(replacing(first, 31L, DOC_NO)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 같은_변경인데_대체하는_문서번호가_다르면_거절한다() {
+        OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        service.create(replacing(first, 31L, DOC_NO));
+
+        assertThatThrownBy(() -> service.create(replacing(first, 31L, DOC_NO + "-9")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageEndingWith("다른 값=[replacesContractNo]");
+    }
+
+    @Test
     void S3에_넣지_못하면_행을_남기지_않아_다시_만들_수_있다() {
         OriginalDocumentRequest request = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
         doThrow(new IllegalStateException("S3 실패")).doCallRealMethod().when(storage).put(any(), any(), any());
@@ -316,15 +371,21 @@ class OriginalDocumentServiceTest {
 
     /** 원금 10,000원을 2027-01-31에 한 번에 갚는다 */
     private static OriginalDocumentRequest oneTimeRequest(long offerId) {
-        return new OriginalDocumentRequest(42L, DOC_NO, 1, DocumentKind.ORIGINAL, offerId,
+        return new OriginalDocumentRequest(42L, DOC_NO, 1, Kind.ORIGINAL, offerId, null, null,
                 request(42L, DOC_NO, offerId, 11L, 12L, 5_000L).parties(),
                 new Terms(10_000L, List.of(new Installment("1", LocalDate.of(2027, 1, 31), 10_000L))));
+    }
+
+    private static OriginalDocumentRequest replacing(OriginalDocumentRequest first, long changeId,
+                                                     String replacesContractNo) {
+        return new OriginalDocumentRequest(42L, DOC_NO + "-2", 2, Kind.REPLACEMENT,
+                null, changeId, replacesContractNo, first.parties(), oneTimeRequest(7L).terms());
     }
 
     /** 원금은 10,000원이고 첫 회차는 5,000원이다 */
     private static OriginalDocumentRequest request(long contractId, String docNo, long offerId,
                                                    long lenderId, long borrowerId, long secondAmount) {
-        return new OriginalDocumentRequest(contractId, docNo, 1, DocumentKind.ORIGINAL, offerId,
+        return new OriginalDocumentRequest(contractId, docNo, 1, Kind.ORIGINAL, offerId, null, null,
                 new Parties(
                         new Party(lenderId, "박도윤", LocalDate.of(1998, 4, 12), "010-0000-1111"),
                         new Party(borrowerId, "이하린", LocalDate.of(2001, 9, 3), "010-0000-2222")),

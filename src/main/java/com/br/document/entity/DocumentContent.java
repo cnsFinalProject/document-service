@@ -1,6 +1,7 @@
 package com.br.document.entity;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -10,8 +11,14 @@ import java.util.List;
  * 이름과 생년월일이 들어 있어 로그에 찍지 않는다.
  *
  * @param version 계약 버전
+ * @param replacesContractNo 바뀐 차용증이 대체하는 문서번호. 첫 차용증이면 null이고 JSON에도 적지 않는다
  */
-public record DocumentContent(int version, Terms terms, Content content) {
+public record DocumentContent(
+        int version,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String replacesContractNo,
+        Terms terms,
+        Content content
+) {
 
     public record Terms(long amount, List<Installment> installments) {
     }
