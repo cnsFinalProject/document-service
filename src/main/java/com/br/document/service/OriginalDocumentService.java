@@ -15,6 +15,7 @@ import com.br.document.repository.ContractDocumentRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -109,6 +110,9 @@ public class OriginalDocumentService {
         DocumentContent saved = document.getContent();
         if (saved != null && saved.version() != content.version()) {
             different.add("version");
+        }
+        if (saved != null && !Objects.equals(saved.replacesContractNo(), content.replacesContractNo())) {
+            different.add("replacesContractNo");
         }
         if (saved != null && !saved.terms().equals(content.terms())) {
             different.add("terms");

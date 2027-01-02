@@ -19,7 +19,8 @@ record LoanNote(
         String preamble,
         List<Article> articles,
         List<String> notes,
-        String contractDateNote
+        String contractDateNote,
+        String replacesContractNo
 ) {
 
     /** @param clauses 조 안의 항. 번호까지 적은 글이다 */
@@ -52,7 +53,8 @@ record LoanNote(
                         "상환일까지 갚지 않으면 지연손해금은 법이 정한 바에 따릅니다.",
                         "영수증, 완납 확인서, 거래 내역 증명서는 바로바로 앱에서 무료로 바로 발급받을 수 있습니다.",
                         "이 차용증은 공정증서가 아니므로, 이것만으로 강제집행을 할 수는 없습니다."),
-                "두 사람 서명이 모두 끝난 날");
+                "두 사람 서명이 모두 끝난 날",
+                request.replacesContractNo());
     }
 
     private static String preamble(OriginalDocumentRequest request) {
@@ -85,6 +87,7 @@ record LoanNote(
     DocumentContent toContent(int version) {
         return new DocumentContent(
                 version,
+                replacesContractNo,
                 new DocumentContent.Terms(terms.amount(), terms.installments().stream()
                         .map(i -> new DocumentContent.Installment(i.label(), i.dueDate(), i.amount()))
                         .toList()),

@@ -137,7 +137,7 @@ class OriginalDocumentServiceTest {
 
         String json = jdbc.queryForObject("select doc_cn from tb_ctrt_doc_m", String.class);
         assertThat(json).contains("\"2027-01-31\"", "\"1998-04-12\"", "\"LENDER\"")
-                .doesNotContain("0000-1111", "0000-2222", "00001111", "00002222");
+                .doesNotContain("0000-1111", "0000-2222", "00001111", "00002222", "replacesContractNo");
     }
 
     @Test
@@ -283,8 +283,7 @@ class OriginalDocumentServiceTest {
     void 바뀐_차용증은_이전_원문을_두고_새_행으로_만들고_같은_변경이면_같은_지문을_준다() throws Exception {
         OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
         Result original = service.create(first);
-        OriginalDocumentRequest replacement = new OriginalDocumentRequest(42L, DOC_NO + "-2", 2, Kind.REPLACEMENT,
-                null, 31L, DOC_NO, first.parties(), oneTimeRequest(7L).terms());
+        OriginalDocumentRequest replacement = replacing(first, DOC_NO);
 
         Result created = service.create(replacement);
         Result again = service.create(replacement);
@@ -300,6 +299,16 @@ class OriginalDocumentServiceTest {
         assertThat(squeeze(pdfText(saved)))
                 .contains(squeeze("문서번호 " + DOC_NO + " 차용증을 대체한다"), squeeze("아직 갚지 않은 금"))
                 .doesNotContain("24시간");
+    }
+
+    @Test
+    void 같은_변경인데_대체하는_문서번호가_다르면_거절한다() {
+        OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        service.create(replacing(first, DOC_NO));
+
+        assertThatThrownBy(() -> service.create(replacing(first, DOC_NO + "-9")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageEndingWith("다른 값=[replacesContractNo]");
     }
 
     @Test
@@ -343,6 +352,11 @@ class OriginalDocumentServiceTest {
         return new OriginalDocumentRequest(42L, DOC_NO, 1, Kind.ORIGINAL, offerId, null, null,
                 request(42L, DOC_NO, offerId, 11L, 12L, 5_000L).parties(),
                 new Terms(10_000L, List.of(new Installment("1", LocalDate.of(2027, 1, 31), 10_000L))));
+    }
+
+    private static OriginalDocumentRequest replacing(OriginalDocumentRequest first, String replacesContractNo) {
+        return new OriginalDocumentRequest(42L, DOC_NO + "-2", 2, Kind.REPLACEMENT,
+                null, 31L, replacesContractNo, first.parties(), oneTimeRequest(7L).terms());
     }
 
     /** 원금은 10,000원이고 첫 회차는 5,000원이다 */
