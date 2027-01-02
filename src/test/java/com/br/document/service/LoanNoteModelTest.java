@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.br.document.dto.OriginalDocumentRequest;
 import com.br.document.dto.OriginalDocumentRequest.Installment;
+import com.br.document.dto.OriginalDocumentRequest.Kind;
 import com.br.document.dto.OriginalDocumentRequest.Parties;
 import com.br.document.dto.OriginalDocumentRequest.Party;
 import com.br.document.dto.OriginalDocumentRequest.Terms;
-import com.br.document.entity.DocumentKind;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,7 +19,7 @@ class LoanNoteModelTest {
     @Test
     void 요청_값을_차용증에_찍을_글자로_바꾼다() {
         OriginalDocumentRequest request = new OriginalDocumentRequest(
-                42L, "L-20261119-0042", 1, DocumentKind.ORIGINAL, 7L,
+                42L, "L-20261119-0042", 1, Kind.ORIGINAL, 7L, null, null,
                 new Parties(
                         new Party(11L, "박도윤", LocalDate.of(1998, 4, 12), "010-0000-1111"),
                         new Party(12L, "이하린", LocalDate.of(2001, 9, 3), "010-0000-2222")),

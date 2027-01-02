@@ -60,14 +60,15 @@ public class OriginalDocumentService {
         }
         try {
             ContractDocument saved = repository.save(next);
-            log.info("원문을 만듦 documentId={} contractId={} offerId={}",
-                    saved.getId(), saved.getContractId(), saved.getOfferId());
+            log.info("원문을 만듦 documentId={} contractId={} offerId={} changeId={}",
+                    saved.getId(), saved.getContractId(), saved.getOfferId(), saved.getChangeId());
             return new Result(true, toResponse(saved, request));
         } catch (DataIntegrityViolationException e) {
             // 조회와 저장 사이에 같은 제안의 원문이 먼저 저장됐다. 그런 원문이 없으면 그대로 던진다.
             // 늦게 도착한 옛 제안이 새 제안의 원문과 문서번호가 겹친 때도 여기서 거절된다
             ContractDocument first = find(request).orElseThrow(() -> e);
-            log.info("먼저 저장된 원문을 돌려줌 documentId={} offerId={}", first.getId(), first.getOfferId());
+            log.info("먼저 저장된 원문을 돌려줌 documentId={} offerId={} changeId={}",
+                    first.getId(), first.getOfferId(), first.getChangeId());
             return reuse(first, request, content);
         }
     }
@@ -83,7 +84,10 @@ public class OriginalDocumentService {
     }
 
     private Optional<ContractDocument> find(OriginalDocumentRequest request) {
-        return repository.findByKindAndOfferId(DocumentKind.ORIGINAL, request.offerId());
+        return switch (request.kind()) {
+            case ORIGINAL -> repository.findByKindAndOfferId(DocumentKind.ORIGINAL, request.offerId());
+            case REPLACEMENT -> repository.findByKindAndChangeId(DocumentKind.ORIGINAL, request.changeId());
+        };
     }
 
     /** 문서번호, 당사자, 조건이 다른 원문의 지문을 주면 그대로 서명된다. contract의 버그이므로 500으로 끝낸다 */
@@ -110,8 +114,8 @@ public class OriginalDocumentService {
             different.add("terms");
         }
         if (!different.isEmpty()) {
-            throw new IllegalStateException("있던 원문과 요청이 다르다 documentId=%d offerId=%d 다른 값=%s"
-                    .formatted(document.getId(), document.getOfferId(), different));
+            throw new IllegalStateException("있던 원문과 요청이 다르다 documentId=%d offerId=%d changeId=%d 다른 값=%s"
+                    .formatted(document.getId(), document.getOfferId(), document.getChangeId(), different));
         }
         return new Result(false, toResponse(document, request));
     }
@@ -129,6 +133,7 @@ public class OriginalDocumentService {
                 .borrowerId(request.parties().borrower().userId())
                 .kind(DocumentKind.ORIGINAL)
                 .offerId(request.offerId())
+                .changeId(request.changeId())
                 .status(DocumentStatus.READY)
                 .s3Key(file.key())
                 .s3VersionId(file.versionId())

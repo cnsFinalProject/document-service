@@ -54,6 +54,9 @@ public class ContractDocument extends BaseTimeEntity {
     @Column(name = "bss_prp_sn")
     private Long offerId;
 
+    @Column(name = "bss_chg_sn")
+    private Long changeId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "stts_cd")
     private DocumentStatus status;
@@ -79,7 +82,7 @@ public class ContractDocument extends BaseTimeEntity {
 
     @Builder
     private ContractDocument(String docNo, Long contractId, Long lenderId, Long borrowerId, DocumentKind kind,
-                             Long offerId, DocumentStatus status, String s3Key, String s3VersionId, String sha256,
+                             Long offerId, Long changeId, DocumentStatus status, String s3Key, String s3VersionId, String sha256,
                              DocumentContent content) {
         this.docNo = docNo;
         this.contractId = contractId;
@@ -87,6 +90,7 @@ public class ContractDocument extends BaseTimeEntity {
         this.borrowerId = borrowerId;
         this.kind = kind;
         this.offerId = offerId;
+        this.changeId = changeId;
         this.status = status;
         this.s3Key = s3Key;
         this.s3VersionId = s3VersionId;

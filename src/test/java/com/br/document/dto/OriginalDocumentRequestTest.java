@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.br.document.dto.OriginalDocumentRequest.Installment;
+import com.br.document.dto.OriginalDocumentRequest.Kind;
 import com.br.document.dto.OriginalDocumentRequest.Parties;
 import com.br.document.dto.OriginalDocumentRequest.Party;
 import com.br.document.dto.OriginalDocumentRequest.Terms;
-import com.br.document.entity.DocumentKind;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.time.LocalDate;
@@ -31,7 +31,12 @@ class OriginalDocumentRequestTest {
     @Test
     void 값이_모두_맞으면_통과한다() {
         // 문서번호는 DB 컬럼 길이인 40자까지 받는다
-        assertThat(wrongFields(request("L".repeat(40), DocumentKind.ORIGINAL, PARTIES, TERMS))).isEmpty();
+        assertThat(wrongFields(request("L".repeat(40), Kind.ORIGINAL, PARTIES, TERMS))).isEmpty();
+    }
+
+    @Test
+    void 바뀐_차용증은_변경_번호와_이전_문서번호로_통과한다() {
+        assertThat(wrongFields(replacement(null, 31L, "L-1"))).isEmpty();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -42,20 +47,23 @@ class OriginalDocumentRequestTest {
 
     static Stream<Arguments> 틀린_요청() {
         return Stream.of(
-                arguments("contractId", new OriginalDocumentRequest(null, "L-1", 1, DocumentKind.ORIGINAL, 7L, PARTIES, TERMS)),
-                arguments("version", new OriginalDocumentRequest(42L, "L-1", 0, DocumentKind.ORIGINAL, 7L, PARTIES, TERMS)),
-                arguments("offerId", new OriginalDocumentRequest(42L, "L-1", 1, DocumentKind.ORIGINAL, null, PARTIES, TERMS)),
-                arguments("contractNo", request(" ", DocumentKind.ORIGINAL, PARTIES, TERMS)),
-                arguments("contractNo", request("L".repeat(41), DocumentKind.ORIGINAL, PARTIES, TERMS)),
+                arguments("contractId", new OriginalDocumentRequest(null, "L-1", 1, Kind.ORIGINAL, 7L, null, null, PARTIES, TERMS)),
+                arguments("version", new OriginalDocumentRequest(42L, "L-1", 0, Kind.ORIGINAL, 7L, null, null, PARTIES, TERMS)),
+                arguments("basisOfKind", new OriginalDocumentRequest(42L, "L-1", 1, Kind.ORIGINAL, null, null, null, PARTIES, TERMS)),
+                arguments("contractNo", request(" ", Kind.ORIGINAL, PARTIES, TERMS)),
+                arguments("contractNo", request("L".repeat(41), Kind.ORIGINAL, PARTIES, TERMS)),
                 arguments("kind", request("L-1", null, PARTIES, TERMS)),
-                arguments("kindOriginal", request("L-1", DocumentKind.SIGNED, PARTIES, TERMS)),
-                arguments("parties", request("L-1", DocumentKind.ORIGINAL, null, TERMS)),
+                arguments("basisOfKind", request("L-1", Kind.REPLACEMENT, PARTIES, TERMS)),
+                arguments("basisOfKind", replacement(7L, 31L, "L-1")),
+                arguments("basisOfKind", replacement(null, null, "L-1")),
+                arguments("basisOfKind", replacement(null, 31L, " ")),
+                arguments("parties", request("L-1", Kind.ORIGINAL, null, TERMS)),
                 arguments("parties.borrower", parties(LENDER, null)),
                 arguments("parties.lender.userId", parties(new Party(null, "박도윤", DATE, "010-0000-1111"), BORROWER)),
                 arguments("parties.lender.name", parties(new Party(11L, " ", DATE, "010-0000-1111"), BORROWER)),
                 arguments("parties.lender.birthDate", parties(new Party(11L, "박도윤", null, "010-0000-1111"), BORROWER)),
                 arguments("parties.borrower.phone", parties(LENDER, new Party(12L, "이하린", DATE, null))),
-                arguments("terms", request("L-1", DocumentKind.ORIGINAL, PARTIES, null)),
+                arguments("terms", request("L-1", Kind.ORIGINAL, PARTIES, null)),
                 arguments("terms.amount", terms(0L, new Installment("1", DATE, 5_000L))),
                 arguments("terms.installments", terms(5_000L)),
                 arguments("terms.installments[0].<list element>", terms(5_000L, (Installment) null)),
@@ -64,16 +72,21 @@ class OriginalDocumentRequestTest {
                 arguments("terms.installments[0].amount", terms(5_000L, new Installment("1", DATE, -5_000L))));
     }
 
-    private static OriginalDocumentRequest request(String contractNo, DocumentKind kind, Parties parties, Terms terms) {
-        return new OriginalDocumentRequest(42L, contractNo, 1, kind, 7L, parties, terms);
+    private static OriginalDocumentRequest request(String contractNo, Kind kind, Parties parties, Terms terms) {
+        return new OriginalDocumentRequest(42L, contractNo, 1, kind, 7L, null, null, parties, terms);
+    }
+
+    private static OriginalDocumentRequest replacement(Long offerId, Long changeId, String replacesContractNo) {
+        return new OriginalDocumentRequest(
+                42L, "L-1-2", 2, Kind.REPLACEMENT, offerId, changeId, replacesContractNo, PARTIES, TERMS);
     }
 
     private static OriginalDocumentRequest parties(Party lender, Party borrower) {
-        return request("L-1", DocumentKind.ORIGINAL, new Parties(lender, borrower), TERMS);
+        return request("L-1", Kind.ORIGINAL, new Parties(lender, borrower), TERMS);
     }
 
     private static OriginalDocumentRequest terms(Long amount, Installment... installments) {
-        return request("L-1", DocumentKind.ORIGINAL, PARTIES, new Terms(amount, Arrays.asList(installments)));
+        return request("L-1", Kind.ORIGINAL, PARTIES, new Terms(amount, Arrays.asList(installments)));
     }
 
     private static List<String> wrongFields(OriginalDocumentRequest request) {
