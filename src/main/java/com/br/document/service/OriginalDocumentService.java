@@ -55,8 +55,9 @@ public class OriginalDocumentService {
         ContractDocument next = toDocument(request, file, content);
         if (repository.replaceOriginal(next, Auditor.current()) == 1) {
             ContractDocument replaced = find(request).orElseThrow();
-            log.info("원문을 새 제안의 것으로 바꿈 documentId={} contractId={} offerId={}",
-                    replaced.getId(), replaced.getContractId(), replaced.getOfferId());
+            log.info("원문을 새것으로 바꿈 documentId={} contractId={} offerId={} changeId={}",
+                    replaced.getId(), replaced.getContractId(), replaced.getOfferId(),
+                    replaced.getChangeId());
             return new Result(true, toResponse(replaced, request));
         }
         try {
@@ -66,7 +67,7 @@ public class OriginalDocumentService {
             return new Result(true, toResponse(saved, request));
         } catch (DataIntegrityViolationException e) {
             // 조회와 저장 사이에 같은 제안의 원문이 먼저 저장됐다. 그런 원문이 없으면 그대로 던진다.
-            // 늦게 도착한 옛 제안이 새 제안의 원문과 문서번호가 겹친 때도 여기서 거절된다
+            // 늦게 도착한 옛 제안이나 변경이 새 원문과 문서번호가 겹친 때도 여기서 거절된다
             ContractDocument first = find(request).orElseThrow(() -> e);
             log.info("먼저 저장된 원문을 돌려줌 documentId={} offerId={} changeId={}",
                     first.getId(), first.getOfferId(), first.getChangeId());

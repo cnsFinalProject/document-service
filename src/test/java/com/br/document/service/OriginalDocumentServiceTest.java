@@ -283,7 +283,7 @@ class OriginalDocumentServiceTest {
     void 바뀐_차용증은_이전_원문을_두고_새_행으로_만들고_같은_변경이면_같은_지문을_준다() throws Exception {
         OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
         Result original = service.create(first);
-        OriginalDocumentRequest replacement = replacing(first, DOC_NO);
+        OriginalDocumentRequest replacement = replacing(first, 31L, DOC_NO);
 
         Result created = service.create(replacement);
         Result again = service.create(replacement);
@@ -302,11 +302,33 @@ class OriginalDocumentServiceTest {
     }
 
     @Test
+    void 수락이_취소된_뒤_새_변경을_수락하면_남은_원문을_새_변경의_것으로_바꾼다() {
+        OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
+        service.create(first);
+        Result cancelled = service.create(replacing(first, 31L, DOC_NO));
+        // contract는 취소된 버전을 지우므로 다음 수락도 같은 문서번호로 온다
+        OriginalDocumentRequest next = new OriginalDocumentRequest(42L, DOC_NO + "-2", 2, Kind.REPLACEMENT,
+                null, 35L, DOC_NO, first.parties(), first.terms());
+
+        Result created = service.create(next);
+
+        assertThat(created.created()).isTrue();
+        assertThat(created.document().documentId()).isEqualTo(cancelled.document().documentId());
+        assertThat(created.document().docHash()).isNotEqualTo(cancelled.document().docHash());
+        assertThat(service.create(next)).isEqualTo(new Result(false, created.document()));
+        assertThat(repository.findAll()).extracting(ContractDocument::getChangeId)
+                .containsExactlyInAnyOrder(null, 35L);
+        // 늦게 도착한 옛 변경은 새 원문을 되돌리지 못한다
+        assertThatThrownBy(() -> service.create(replacing(first, 31L, DOC_NO)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void 같은_변경인데_대체하는_문서번호가_다르면_거절한다() {
         OriginalDocumentRequest first = request(42L, DOC_NO, 7L, 11L, 12L, 5_000L);
-        service.create(replacing(first, DOC_NO));
+        service.create(replacing(first, 31L, DOC_NO));
 
-        assertThatThrownBy(() -> service.create(replacing(first, DOC_NO + "-9")))
+        assertThatThrownBy(() -> service.create(replacing(first, 31L, DOC_NO + "-9")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageEndingWith("다른 값=[replacesContractNo]");
     }
@@ -354,9 +376,10 @@ class OriginalDocumentServiceTest {
                 new Terms(10_000L, List.of(new Installment("1", LocalDate.of(2027, 1, 31), 10_000L))));
     }
 
-    private static OriginalDocumentRequest replacing(OriginalDocumentRequest first, String replacesContractNo) {
+    private static OriginalDocumentRequest replacing(OriginalDocumentRequest first, long changeId,
+                                                     String replacesContractNo) {
         return new OriginalDocumentRequest(42L, DOC_NO + "-2", 2, Kind.REPLACEMENT,
-                null, 31L, replacesContractNo, first.parties(), oneTimeRequest(7L).terms());
+                null, changeId, replacesContractNo, first.parties(), oneTimeRequest(7L).terms());
     }
 
     /** 원금은 10,000원이고 첫 회차는 5,000원이다 */
